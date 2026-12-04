@@ -65,6 +65,7 @@ class SectorReport:
     transits_rejected: int = 0
     runtime_s: float = 0.0
     download_s: float = 0.0
+    complete: bool = True
 
 
 @dataclass
@@ -130,7 +131,16 @@ class Pipeline:
             downloads = [pool.submit(self.source.get_lightcurve, p, sector) for p in targets]
             for p, download in zip(targets, downloads, strict=True):
                 self._process_planet(p, sector, download, report)
-        self.store.mark_processed(sector, self.source.name, len(targets))
+        if report.errors > self.cfg.max_sector_error_fraction * len(targets):
+            report.complete = False
+            log.error(
+                "sector %s: %d of %d planets failed. The next poll tries again.",
+                sector,
+                report.errors,
+                len(targets),
+            )
+        else:
+            self.store.mark_processed(sector, self.source.name, len(targets))
         report.runtime_s = round(time.monotonic() - start, 1)
         report.download_s = round(report.download_s, 1)
         return report
@@ -153,11 +163,13 @@ class Pipeline:
             err = Flag(
                 FlagCode.PIPELINE_ERROR,
                 Severity.BLOCK,
-                f"{type(ex).__name__}: {ex}",
-                {"traceback": traceback.format_exc()[-2000:]},
+                f"sector {sector}: {type(ex).__name__}: {ex}",
+                {"sector": sector, "traceback": traceback.format_exc()[-2000:]},
             )
             self.store.enqueue(p.name, [err], None)
             return
+        # A success replaces the errors of earlier attempts on this planet and sector.
+        self.store.resolve_pipeline_errors(p.name, sector)
         if res.status == Status.PUBLISHED:
             report.published += 1
         elif res.status == Status.HELD:

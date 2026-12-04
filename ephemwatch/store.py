@@ -24,7 +24,7 @@ import numpy as np
 
 from . import PIPELINE_VERSION
 from .ephemeris import EphemerisFit, Prior
-from .models import Flag, Planet, Shape, Status, TransitMeasurement
+from .models import Flag, FlagCode, Planet, Shape, Status, TransitMeasurement
 from .units import SECONDS_PER_DAY
 
 SCHEMA = """
@@ -403,3 +403,13 @@ class Store:
     def resolve(self, item_id: int) -> None:
         with self.db:
             self.db.execute("UPDATE review_queue SET resolved=1 WHERE id=?", (item_id,))
+
+    def resolve_pipeline_errors(self, planet: str, sector: int) -> int:
+        """Resolve the open pipeline errors of ``planet`` in ``sector``. Return their number."""
+        with self.db:
+            cur = self.db.execute(
+                "UPDATE review_queue SET resolved=1 WHERE resolved=0 AND planet=? AND code=? "
+                "AND json_extract(evidence, '$.sector')=?",
+                (planet, str(FlagCode.PIPELINE_ERROR), sector),
+            )
+        return cur.rowcount

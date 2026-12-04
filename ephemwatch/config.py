@@ -82,3 +82,6 @@ class Config:
     ephemeris: EphemerisConfig = field(default_factory=EphemerisConfig)
     # Light curves that the pipeline downloads at the same time. The fits stay sequential.
     download_workers: int = 8
+    # If more than this fraction of the planets in a sector fail, the sector stays open,
+    # and the next poll processes it again. Many failures usually mean an archive fault.
+    max_sector_error_fraction: float = 0.2

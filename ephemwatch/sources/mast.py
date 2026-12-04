@@ -8,6 +8,7 @@ the light curves agree with the reference files of Ivshina & Winn (2022).
 from __future__ import annotations
 
 import importlib
+import tempfile
 import time
 from collections.abc import Sequence
 from types import ModuleType
@@ -136,14 +137,22 @@ class MastSource:
         )
         if len(sr) == 0:
             return None
-        # quality_bitmask="default" removes the flagged cadences.
-        lc = sr[0].download(flux_column="pdcsap_flux", quality_bitmask="default")
-        return LightCurve(
-            time=np.asarray(lc.time.value, float) + BTJD_OFFSET,  # SPOC TIME is BTJD (TDB)
-            flux=_as_array(lc.flux),
-            flux_err=_as_array(lc.flux_err),
-            sector=sector,
-            exptime_s=float(self.exptime),
-            source=self.name,
-            quality=None,
-        )
+        # Do not use SearchResult.download(): it replaces sys.stdout while it runs, and
+        # parallel downloads then write to a closed file. These two steps are the same
+        # as download(), but each call has its own directory.
+        row = sr.table[:1]
+        with tempfile.TemporaryDirectory(prefix="ephemwatch-") as tmp:
+            got = _observations().download_products(row, mrp_only=False, download_dir=tmp)[0]
+            if got["Status"] != "COMPLETE":
+                raise RuntimeError(f"MAST download of {row['dataURI'][0]} failed: {got['Message']}")
+            # quality_bitmask="default" removes the flagged cadences.
+            lc = lk.read(got["Local Path"], flux_column="pdcsap_flux", quality_bitmask="default")
+            return LightCurve(
+                time=np.asarray(lc.time.value, float) + BTJD_OFFSET,  # SPOC TIME is BTJD (TDB)
+                flux=_as_array(lc.flux),
+                flux_err=_as_array(lc.flux_err),
+                sector=sector,
+                exptime_s=float(self.exptime),
+                source=self.name,
+                quality=None,
+            )

@@ -17,6 +17,10 @@ on:
         description: "Optional: process no more than this number of sectors"
         required: false
         default: ""
+      start_over:
+        description: "Type yes to ignore the saved state and start again from the catalog"
+        required: false
+        default: ""
   schedule:
     - cron: "17 */6 * * *"  # every 6 hours
 
@@ -55,8 +59,14 @@ jobs:
       # If this step fails, the later steps do not change the data branch.
       - name: Get the state from the data branch
         id: state
+        env:
+          START_OVER: ${{ inputs.start_over }}
         run: |
           mkdir -p data
+          if [ "$START_OVER" = "yes" ]; then
+            echo "Start over: the run does not use the saved state."
+            exit 0
+          fi
           set +e
           git ls-remote --exit-code origin refs/heads/data > /dev/null
           rc=$?

@@ -54,6 +54,23 @@ def test_failure_isolated_to_one_planet(make_sim):
     assert "temporary archive fault" in items[0].message
 
 
+def test_failed_sector_stays_open_and_a_retry_resolves_the_error(make_sim):
+    sim = make_sim()
+
+    class Broken(SyntheticSource):
+        def get_lightcurve(self, planet, sector):
+            raise RuntimeError("temporary archive fault")
+
+    rep = Pipeline(sim.store, Broken([sim.truth])).process_sector(5)
+    assert not rep.complete
+    assert not sim.store.is_processed(5, sim.source.name)
+    assert [i.evidence["sector"] for i in sim.store.review_items()] == [5]
+    pipe = Pipeline(sim.store, sim.source)
+    assert [r.sector for r in pipe.poll(max_sectors=1)] == [5]  # the next poll tries again
+    assert sim.store.is_processed(5, sim.source.name)
+    assert not [i for i in sim.store.review_items() if i.code == FlagCode.PIPELINE_ERROR]
+
+
 def test_publish_outputs(make_sim, tmp_path):
     sim = make_sim()
     Pipeline(sim.store, sim.source).poll()
