@@ -118,9 +118,13 @@ new commit, so the history of `main` has only code. The catalog is
 branch.
 
 A run does not start a new sector after 240 minutes (`poll --time-budget-min 240`), and the next run
-continues. One sector for the full catalog takes approximately 40 minutes, so the first backfill of 109
-sectors takes approximately 5 days. After the backfill, a run has work only when TESS releases a new
-sector, approximately one time each month.
+continues. The service downloads light curves in parallel, so a sector for the full catalog takes
+approximately 0.5 to 3 minutes (sectors 1 and 2: 181 s and 29 s). The first backfill of 109 sectors
+takes some hours. After that, a run has work only when TESS releases a new sector, approximately one
+time each month.
+
+If more than 20% of the planets in a sector fail, the sector stays open, and the next run tries again.
+To start again from the catalog, start the workflow manually with `start_over` set to `yes`.
 
 ## Results on real data
 
@@ -164,7 +168,10 @@ run gave these results ([`live.json`](validation/report/live.json)):
 | Target query | WASP-12 is in sectors 20, 43, 44, 45, 71 and 72, with no false hits. |
 | Light curves, sectors 20 and 43 | The same cadences as the reference files. Transit times agree to a median of 0.4 s. |
 | Full poll for WASP-12 b | 109 sectors in 35 s. ephemwatch accepted 119 of 122 TESS transits and held the update for review. |
-| One sector for the full catalog | Sector 109: 72 planets in 41 minutes, 49 updates published, 0 errors. |
+| One sector for the full catalog | Sector 109: 72 planets, 49 updates published, 0 errors. |
+
+This first run downloaded the light curves one at a time, and sector 109 took 41 minutes. Now the
+pipeline downloads them in parallel, and a sector takes a few minutes.
 
 With all six TESS sectors, the decay rate of WASP-12 b is −35.1 ± 1.7 ms/yr, from 226 transit times
 in 15.8 years. Recent papers give −30.9 ± 0.8 ms/yr (Sodickson & Grunblatt 2025) and
