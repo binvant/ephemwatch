@@ -1,0 +1,62 @@
+# The hands-off service: picks up any new TESS sector on MAST, refreshes
+# ephemerides, and commits the public catalog + review queue back to the repo.
+#
+# Manual-only for now: the live MAST connector (ephemwatch/sources/mast.py)
+# has not yet been run against the real archive. Trigger this once from the
+# Actions tab, check the output, then uncomment the schedule to go hands-off.
+name: ephemwatch
+
+on:
+  workflow_dispatch: {}
+  # schedule:
+  #   - cron: "17 9 * * *"     # daily, 09:17 UTC
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ephemwatch-state  # never let two runs edit the state at once
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      # actions/checkout does not support SHA-256 repositories yet, so check out manually.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e ".[mast,dev]"
+      - name: Tests must pass before anything is published
+        run: pytest -q
+      - name: Catalog (first run only)
+        run: |
+          if [ ! -f state/ephemwatch.db ]; then
+            mkdir -p state
+            ephemwatch --db state/ephemwatch.db load-catalog --exoplanet-archive
+          fi
+      - name: Process new sectors
+        run: ephemwatch --db state/ephemwatch.db -v poll
+      - name: Publish
+        if: always()
+        run: ephemwatch --db state/ephemwatch.db publish --out public
+      - name: Commit outputs
+        if: always()
+        run: |
+          git config user.name "ephemwatch-bot"
+          git config user.email "ephemwatch-bot@users.noreply.github.com"
+          git add state public
+          git diff --cached --quiet || git commit -m "ephemwatch: automated update"
+          git push origin HEAD:${{ github.ref_name }}
