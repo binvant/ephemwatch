@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ephemwatch"
 version = "0.1.0"
-description = "Event-driven pipeline that keeps transiting-exoplanet ephemerides fresh from new TESS sectors, with quality gates and a human review queue."
+description = "A pipeline that updates exoplanet transit ephemerides from each new TESS sector, with quality gates and a review queue."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

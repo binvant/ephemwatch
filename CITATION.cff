@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "ephemwatch: automated refresh of transiting-exoplanet ephemerides from TESS"
+title: "ephemwatch: automatic refresh of exoplanet transit ephemerides from TESS"
 type: software
 authors:
   - family-names: Bajwa

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="ephemwatch: fresh transit predictions for every TESS planet" width="100%">
+  <img src="docs/images/banner.svg" alt="ephemwatch: up-to-date transit predictions for TESS planets" width="100%">
 </p>
 
 <p align="center">
@@ -7,94 +7,92 @@
   <img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-3776ab?logo=python&logoColor=white" alt="Python 3.10 | 3.11 | 3.12">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2e8b57" alt="MIT license"></a>
   <a href="https://github.com/astral-sh/ruff"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff"></a>
-  <img src="https://img.shields.io/badge/types-mypy-2a6db2" alt="Checked with mypy">
-  <img src="https://img.shields.io/badge/coverage-95%25-2e8b57" alt="Coverage 95%">
 </p>
 
-<p align="center">
-  <b>Keep exoplanet transit predictions fresh, automatically.</b><br>
-  ephemwatch watches for new TESS data, re-measures every transit, refits each planet's timetable
-  with honest error bars, publishes the routine updates, and sends the surprises to a human.
-</p>
+ephemwatch keeps the transit predictions for known exoplanets up to date. When TESS releases a new
+sector, ephemwatch measures the transits again, refits the timetable of each planet and publishes the
+new values. If the data show an unusual result, it does not publish automatically. It puts the planet
+in a review queue, and a person decides.
 
-<p align="center">
-  <a href="#quick-start">Quick start</a> &#183;
-  <a href="#how-it-works">How it works</a> &#183;
-  <a href="#results-on-real-data">Results</a> &#183;
-  <a href="#validation">Validation</a> &#183;
-  <a href="#development">Development</a>
-</p>
+## Why I made this
 
----
+An *ephemeris* is the transit timetable of a planet. It has two values: a reference mid-transit time
+`T0` and an orbital period `P`. Transit number `n` occurs at `T0 + n·P`.
 
-## Why
+The period always has an error, and this error grows with each orbit. For a typical planet that TESS
+found, the predicted transit time is wrong by more than 30 minutes after approximately one year. Then
+the prediction is not accurate enough to schedule observations with JWST or with telescopes on the
+ground.
 
-An **ephemeris** is a planet's transit timetable: a reference mid-transit time `T0` and a period `P`,
-so the n-th transit happens at `T0 + n·P`. Every period is uncertain, and that error adds up with every
-orbit, so predictions go stale. For a typical TESS discovery, the prediction is off by more than half an
-hour within about a year, which is too late to schedule JWST or ground-based follow-up.
+<p align="center"><img src="docs/images/staleness.png" alt="The prediction error of a simulated TESS planet grows with time, and each new TESS sector makes it small again" width="90%"></p>
 
-<p align="center"><img src="docs/images/staleness.png" alt="Prediction uncertainty grows until a new TESS sector refreshes it" width="90%"></p>
+A straight-line refit is easy. The difficult part is to know when the refit is wrong. Published transit
+times use different time systems (BJD or HJD, TDB or UTC), and many of their error bars are too small.
+A straight line can also hide real physics, for example orbital decay or transit-timing variations
+(TTVs). I wanted a tool that does the routine updates automatically and sends all other cases to a
+person.
 
-Refreshing ephemerides is routine work, but doing it blindly is dangerous: published timings mix time
-systems (BJD vs HJD, TDB vs UTC), quoted errors are often optimistic, and a straight-line fit silently hides
-real physics such as orbital decay or transit-timing variations (TTVs). ephemwatch automates the routine
-and flags everything else.
+## What it does
 
-## Features
+ephemwatch:
 
-- **Hands-off refresh**: processes each new TESS sector once; safe to re-run, restart or backfill.
-- **Honest error bars**: profile-likelihood transit timing, rescaled to the measured scatter and inflated
-  for correlated noise. Validated: errors are within 4% of ideal in simulation.
-- **Quality gates**: partial transits, gaps, low SNR, red noise, flares and wrong-depth events are rejected,
-  and kept with the reason, so nothing disappears silently.
-- **Strict time systems**: everything is BJD_TDB; labels like `HJD`, `BJD`, `HJD_TBD` are parsed strictly,
-  assumptions are recorded, unknown labels are refused.
-- **Never guesses a cycle count**: transits are numbered only when the prediction is unambiguous.
-- **Physics-aware checks**: orbital decay, periodic TTVs, UTC/TDB mix-ups, outliers, sudden jumps.
-- **Human in the loop**: three severities (`info`, `review`, `block`); blocked updates never go live.
-- **Auditable**: every timing, every ephemeris version and every decision is stored with provenance.
+- processes each new TESS sector one time. If you process a sector again, the new results replace the
+  old results.
+- measures each mid-transit time with an error bar that agrees with the real scatter. In the
+  simulations, the error bars are correct to 4%.
+- rejects bad transits: partial transits, gaps, low signal-to-noise, red noise, flares and the wrong
+  depth. It keeps each rejected transit with the reason.
+- converts all times to BJD_TDB. It reads labels such as `HJD`, `BJD` and `HJD_TBD` strictly, records
+  each assumption and refuses labels that it does not know.
+- gives a transit an epoch number only when the prediction is clear. It never guesses a cycle count.
+- examines each fit for orbital decay, periodic TTVs, UTC/TDB mix-ups, outliers and sudden jumps.
+- gives each flag one of three severities: `info`, `review` or `block`. It never publishes a blocked
+  update.
+- stores each timing, each ephemeris version and each decision with its source.
 
 ## How it works
 
-<p align="center"><img src="docs/images/pipeline.svg" alt="Pipeline: new TESS sector, measure transits, quality gates, fit ephemeris, anomaly checks, then publish or review" width="100%"></p>
+<p align="center"><img src="docs/images/pipeline.svg" alt="Pipeline: a new TESS sector, transit measurement, quality gates, ephemeris fit and anomaly checks, then the catalog or the review queue" width="100%"></p>
 
-| Stage | What happens | Module |
+| Step | What it does | Code |
 |---|---|---|
-| Trigger | Finds TESS sectors that have not been processed yet. | [`pipeline.py`](ephemwatch/pipeline.py), [`sources/mast.py`](ephemwatch/sources/mast.py) |
-| Shape | Fits one transit shape per planet per sector from the stacked transits. | [`shape.py`](ephemwatch/shape.py) |
-| Timing | Mid-time of each transit with the baseline solved analytically and a dense grid search (no local minima). | [`transit_fit.py`](ephemwatch/transit_fit.py) |
-| Gates | Accept or reject each transit, recording why. | [`quality.py`](ephemwatch/quality.py) |
-| Time systems | Parse and convert every published time to BJD_TDB. | [`timesys.py`](ephemwatch/timesys.py) |
-| Ephemeris | Epoch numbering, robust linear fit, fitted extra scatter, calibrated error model for published times. | [`ephemeris.py`](ephemwatch/ephemeris.py) |
-| Checks | Decide: publish, publish and review, or hold. | [`anomaly.py`](ephemwatch/anomaly.py) |
-| State | SQLite with timings, versions, processed sectors and the review queue. | [`store.py`](ephemwatch/store.py) |
-| Publish | Versioned catalog (JSON/CSV), changelog, review queue. | [`publish.py`](ephemwatch/publish.py) |
+| Trigger | Finds the TESS sectors that ephemwatch did not process yet. | [`pipeline.py`](ephemwatch/pipeline.py), [`sources/mast.py`](ephemwatch/sources/mast.py) |
+| Shape | Fits one transit shape for each planet in each sector, from all the transits in that sector. | [`shape.py`](ephemwatch/shape.py) |
+| Timing | Measures the mid-time of each transit. A dense grid search finds the global minimum. | [`transit_fit.py`](ephemwatch/transit_fit.py) |
+| Gates | Accepts or rejects each transit and records the reason. | [`quality.py`](ephemwatch/quality.py) |
+| Time systems | Converts each published time to BJD_TDB. | [`timesys.py`](ephemwatch/timesys.py) |
+| Ephemeris | Gives each transit an epoch number and fits a line. It removes outliers and adds extra scatter if the data show it. | [`ephemeris.py`](ephemwatch/ephemeris.py) |
+| Checks | Decides the result: publish, publish and review, or hold. | [`anomaly.py`](ephemwatch/anomaly.py) |
+| State | Keeps the timings, the versions, the processed sectors and the review queue in SQLite. | [`store.py`](ephemwatch/store.py) |
+| Publish | Writes a versioned catalog (JSON and CSV), a changelog and the review queue. | [`publish.py`](ephemwatch/publish.py) |
 
-All data sources implement one small [protocol](ephemwatch/sources/base.py), so the pipeline cannot tell
-live TESS data from local FITS files or simulations. That is what makes it fully testable offline.
+All data sources use the same small [protocol](ephemwatch/sources/base.py). The pipeline does not know
+if its data come from live TESS, from local FITS files or from a simulation. Because of this, the tests
+can run the full pipeline offline.
 
-## Installation
+## Install
 
 ```bash
 git clone https://github.com/binvant/ephemwatch.git
 cd ephemwatch
-pip install -e ".[mast]"     # live TESS access via lightkurve + astroquery
+pip install -e ".[mast]"     # the mast extra adds live TESS downloads
 ```
 
-Python 3.10 or newer. Without the `mast` extra, everything except live downloads works.
+You must have Python 3.10 or later. Without the `mast` extra, all features work except live downloads.
 
 ## Quick start
 
 ```bash
-ephemwatch --db state.db load-catalog --exoplanet-archive    # planets + starting ephemerides
-ephemwatch --db state.db ingest-timings my_timings.csv       # optional history: planet,tc,tc_err,label,reference
-ephemwatch --db state.db poll                                # process every new TESS sector
-ephemwatch --db state.db publish --out public/               # catalog.json, catalog.csv, CHANGELOG.md
-ephemwatch --db state.db review                              # what needs a human
+ephemwatch --db state.db load-catalog --exoplanet-archive    # add the planets and their first ephemerides
+ephemwatch --db state.db ingest-timings my_timings.csv       # optional: add published transit times
+ephemwatch --db state.db poll                                # process each new TESS sector
+ephemwatch --db state.db publish --out public/               # write catalog.json, catalog.csv, CHANGELOG.md
+ephemwatch --db state.db review                              # show the items for a person to examine
 ```
 
-Or from Python:
+The timings file is a CSV with the columns `planet,tc,tc_err,label,reference`.
+
+You can also use ephemwatch from Python:
 
 ```python
 from ephemwatch.pipeline import Pipeline
@@ -107,53 +105,65 @@ with Store("state.db") as store:
         print(report)  # SectorReport(sector=20, planets=1, published=1, held=0, ...)
 ```
 
-The published catalog is plain JSON: `T(n) = t0_bjd_tdb + n * period_days`, with uncertainties in seconds.
+The catalog is plain JSON. Transit `n` occurs at `t0_bjd_tdb + n * period_days`, and the
+uncertainties are in seconds.
 
-### Running it as a service
+### Run it as a service
 
-[`.github/workflows/ephemwatch.yml`](.github/workflows/ephemwatch.yml) runs `poll` and `publish` and
-commits the outputs. It is manual-only until the live MAST connector has been run once against the
-real archive (see [Limitations](#limitations)); then uncomment its `schedule`.
+The workflow [`.github/workflows/ephemwatch.yml`](.github/workflows/ephemwatch.yml) runs `poll` and
+`publish`, then commits the outputs. At the moment, you can only start it manually, because I did not
+test the live MAST connector yet (see [Limitations](#limitations)). After a good first run, remove the
+comment marks from the `schedule` block.
 
 ## Results on real data
 
-The pipeline was run on the public transit-timing database of
-[Ivshina & Winn (2022)](https://github.com/transit-timing/tt): raw TESS light curves of WASP-12 b and
-8,667 published transit times for 382 systems.
+I tested the pipeline on the public transit-timing database of
+[Ivshina & Winn (2022)](https://github.com/transit-timing/tt). The database contains raw TESS light
+curves of WASP-12 b and 8,667 published transit times for 382 systems.
 
-<p align="center"><img src="docs/images/wasp12_oc.png" alt="WASP-12 b observed minus predicted transit times following a downward parabola" width="90%"></p>
+<p align="center"><img src="docs/images/wasp12_oc.png" alt="Observed minus predicted transit times of WASP-12 b. The points follow a curve that goes down with time." width="90%"></p>
 
-- **WASP-12 b**: from the raw TESS light curves it recovered all 40 of Ivshina & Winn's transits
-  (median difference 9.6 s, error bars 44 s vs their 43 s). It then found the planet's shrinking orbit,
-  dP/dt = −34.7 ± 3.5 ms/yr (published: −29.8 ± 0.9 ms/yr), and **held the update for review** instead of
-  publishing a straight-line ephemeris that would keep drifting.
-- **382 systems**: ephemerides agree with Ivshina & Winn's to a median of 3.3 s; orbit numbering is
-  identical for 314/314 planets.
-- **13 planets routed to review**, including known real signals (WASP-12 b decay; Kepler-448 b and
-  WASP-148 b TTVs from companion planets) and catalog problems (WASP-161 b's published ephemeris is off by
-  about 3.4 hours; three catalog entries list impossible reference-time errors).
-- **Published errors are optimistic**: predicting TESS transits from pre-TESS papers alone, 20% of planets
-  missed by more than 3σ. An error model calibrated on half the planets cut that to 2% on the other half,
-  and is now the default.
+WASP-12 b is the best-known case of orbital decay, so it is a good test. From the raw TESS light
+curves, ephemwatch found all 40 transits that Ivshina & Winn measured. The median difference is 9.6 s,
+and the error bars are 44 s (theirs are 43 s).
 
-## Validation
+The fit then measured the orbital decay: dP/dt = −34.7 ± 3.5 ms/yr. The published value is
+−29.8 ± 0.9 ms/yr, so the difference is 1.4σ. ephemwatch held the update for review. A straight-line
+ephemeris for this planet becomes less accurate each year, so it did not publish one.
 
-400 simulated planets with known truth (realistic noise, gaps, flares, decay, TTVs and mislabelled time
-systems) run through the full event-driven pipeline:
+For all 382 systems:
 
-<p align="center"><img src="validation/report/pulls.png" alt="Timing errors divided by quoted errors follow a unit Gaussian" width="90%"></p>
+- The ephemerides agree with Ivshina & Winn to a median of 3.3 s.
+- The orbit numbers are the same for 314 of 314 planets.
+- 13 planets went to the review queue. Some are known real signals: the decay of WASP-12 b, and the
+  TTVs of Kepler-448 b and WASP-148 b from companion planets. Others are catalog problems. The
+  published ephemeris of WASP-161 b is wrong by approximately 3.4 hours, and three catalog entries
+  give reference-time errors that are not possible.
+- Published error bars are too small. I fit only the timings from before TESS and predicted the TESS
+  transits. For 20% of the planets, the prediction was wrong by more than 3σ. An error model that I
+  calibrated on one half of the planets decreased this to 2% on the other half. It is now the default.
 
-| Check | Result |
+## Simulation tests
+
+The simulation has 400 planets with known true transit times. It adds realistic noise, gaps, flares,
+orbital decay, TTVs and incorrect time-system labels. Then the full pipeline processes each planet one
+sector at a time, as it does with live data.
+
+<p align="center"><img src="validation/report/pulls.png" alt="Timing errors divided by the quoted errors follow a unit Gaussian" width="90%"></p>
+
+| Test | Result |
 |---|---|
-| Timing error bars (pull width, ideal 1.00) | **1.04** |
-| Accepted transits off by more than 5σ | **0.04%** (vs 5.7% of rejected ones) |
-| Clean planets wrongly sent to review | **0 / 200** |
-| Prediction error 2 years out, ephemwatch vs catalog | **~0.2 min vs ~6-7 min** |
-| Orbital decay flagged when the data support 5-10σ / >10σ | **90% / 100%** (and the rate estimate is unbiased) |
-| Planets with TTVs sent to review | **82%** |
+| Timing error bars (pull width, 1.00 is ideal) | 1.04 |
+| Accepted transits that are wrong by more than 5σ | 0.04% (rejected transits: 5.7%) |
+| Clean planets sent to review by mistake | 0 of 200 |
+| Prediction error 2 years later (ephemwatch / catalog) | ~0.2 min / 6 to 7 min |
+| Orbital decay flagged (5 to 10σ / more than 10σ) | 90% / 100% |
+| Planets with TTVs sent to review | 82% |
 
-The full report with all figures is in [`validation/report/`](validation/report/)
-(download `validation_report.html` and open it in a browser). Reproduce everything:
+The full report with all the figures is in [`validation/report/`](validation/report/). Download
+`validation_report.html` and open it in a browser.
+
+To run all the tests again:
 
 ```bash
 pip install -e ".[dev]"
@@ -166,8 +176,8 @@ python -I docs/make_figures.py --tt /tmp/tt                   # README figures
 
 ## Configuration
 
-Every threshold lives in [`config.py`](ephemwatch/config.py) as a frozen dataclass, so a deployment can
-tighten or relax policy explicitly:
+All thresholds are in [`config.py`](ephemwatch/config.py), as frozen dataclasses. To change a policy,
+give a different value:
 
 ```python
 from ephemwatch.config import Config, EphemerisConfig, GateConfig
@@ -183,25 +193,25 @@ pipe = Pipeline(store, source, cfg)
 
 ```
 ephemwatch/
-├── pipeline.py        orchestration: poll -> measure -> update -> publish/hold
-├── transit_fit.py     per-transit mid-times and errors
-├── shape.py           transit geometry, batman wrapper, per-sector shape fit
-├── quality.py         per-transit gates
-├── ephemeris.py       epoch assignment, linear/quadratic fits, jitter
-├── anomaly.py         checks that decide publish / review / block
+├── pipeline.py        the main loop: poll -> measure -> update -> publish or hold
+├── transit_fit.py     mid-time and error of each transit
+├── shape.py           transit geometry, the batman wrapper, shape fit for each sector
+├── quality.py         quality gates for each transit
+├── ephemeris.py       epoch numbers, linear and quadratic fits, jitter
+├── anomaly.py         checks that decide: publish, review or block
 ├── timesys.py         BJD/HJD/JD and TDB/TT/UTC conversions
 ├── store.py           SQLite state with typed records
 ├── publish.py         catalog, changelog, review queue
 ├── cli.py             command-line interface
-└── sources/           data sources behind one protocol
+└── sources/           data sources with one protocol
     ├── base.py        LightCurveSource protocol, NullSource
-    ├── mast.py        live TESS (lightkurve / astroquery)
+    ├── mast.py        live TESS data (lightkurve, astroquery)
     ├── local.py       local FITS files
-    ├── synthetic.py   simulated sectors with known truth
+    ├── synthetic.py   simulated sectors with known true values
     ├── catalog.py     planet catalogs (NASA Exoplanet Archive, CSV)
     └── published.py   published transit times
 tests/                 77 unit and integration tests
-validation/            simulation + real-data validation and report
+validation/            simulation tests, real-data tests and the report
 docs/                  README figures and the script that makes them
 ```
 
@@ -209,38 +219,50 @@ docs/                  README figures and the script that makes them
 
 ```bash
 pip install -e ".[dev]"
-pre-commit install          # optional: ruff + mypy on every commit
+pre-commit install          # optional: run ruff and mypy at each commit
 pytest --cov                # 77 tests, ~95% coverage
 ruff check . && ruff format --check . && mypy
 ```
 
-Conventions: internal times are BJD_TDB in days ([`units.py`](ephemwatch/units.py) holds conversions);
-thresholds live in `config.py`; checks return `Flag` objects and never publish by themselves; the store
-returns typed records, never raw rows. CI runs lint, types and tests on Python 3.10-3.12.
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Some rules for the code:
+
+- All times in the package are BJD_TDB, in days. [`units.py`](ephemwatch/units.py) has the conversion
+  constants.
+- All thresholds are in `config.py`.
+- Checks return `Flag` objects. Only the pipeline publishes.
+- The store returns typed records, not raw database rows.
+- Comments, docstrings, messages and documentation use ASD-STE100 Simplified Technical English.
+
+CI runs lint, type checks and tests on Python 3.10, 3.11 and 3.12. For more information, see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Limitations
 
-- The live MAST connector ([`sources/mast.py`](ephemwatch/sources/mast.py)) follows the lightkurve and
-  astroquery APIs but has not yet been run against the real archive. Everything downstream of it is tested.
-- Circular orbits only; 2-minute cadence validated, full-frame-image cadences not yet.
-- The published-timing error model (errors ×2.5 with a 90 s floor) was calibrated on ~100 planets.
-- A time-system mislabel in a single paper is usually undetectable from timings alone (and usually too
-  small to matter after the error model).
+- I did not run the live MAST connector ([`sources/mast.py`](ephemwatch/sources/mast.py)) against the
+  real archive yet. MAST was not reachable from my build environment. The tests cover all the code
+  after the connector.
+- The model uses circular orbits only. I tested 2-minute cadence data, but not full-frame-image
+  cadences.
+- I calibrated the error model for published timings (errors × 2.5, with a 90 s floor) on
+  approximately 100 planets.
+- If one paper has an incorrect time-system label, the timings alone usually cannot show it. After the
+  error model, the effect is usually too small to change the result.
 
 ## Roadmap
 
-- [ ] First live run against MAST, then enable the daily schedule
-- [ ] Full-frame-image cadences (200 s / 600 s / 1800 s)
-- [ ] Eccentric orbits and joint TTV modelling
-- [ ] Public catalog page and API
+- [ ] Do a first live run against MAST, then start the daily schedule
+- [ ] Add full-frame-image cadences (200 s, 600 s and 1800 s)
+- [ ] Add eccentric orbits and joint TTV models
+- [ ] Make a public catalog page and an API
 
-## Citation and acknowledgements
+## Citation and credits
 
-If you use ephemwatch, please cite it via [`CITATION.cff`](CITATION.cff).
-Validation uses the public database and light curves of Ivshina & Winn (2022, ApJS 259, 62), which are not
-redistributed here. TESS data are provided by the Mikulski Archive for Space Telescopes (MAST). Transit models use
-[batman](https://github.com/lkreidberg/batman) (Kreidberg 2015); time conversions use [Astropy](https://www.astropy.org).
+If you use ephemwatch, please cite it with [`CITATION.cff`](CITATION.cff).
+
+The tests use the public database and light curves of Ivshina & Winn (2022, ApJS 259, 62). This
+repository does not contain copies of them. The TESS data come from the Mikulski Archive for Space
+Telescopes (MAST). The transit models use [batman](https://github.com/lkreidberg/batman)
+(Kreidberg 2015), and the time conversions use [Astropy](https://www.astropy.org).
 
 ## License
 
