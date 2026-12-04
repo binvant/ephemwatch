@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local state and scratch (the scheduled workflow commits state/ and public/ itself)
+*.db
+!state/ephemwatch.db
+
+# Raw validation outputs are large and fully reproducible from fixed seeds;
+# the summarized report in validation/report/ is committed.
+validation/results/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
