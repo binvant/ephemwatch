@@ -1,0 +1,82 @@
+import json
+
+from ephemwatch.models import FlagCode, Status
+from ephemwatch.pipeline import Pipeline
+from ephemwatch.publish import export
+from ephemwatch.sources.base import LightCurveSource, NullSource
+from ephemwatch.sources.synthetic import SyntheticSource
+
+
+def test_sources_satisfy_protocol(make_sim):
+    sim = make_sim()
+    assert isinstance(sim.source, LightCurveSource)
+    assert isinstance(NullSource(), LightCurveSource)
+
+
+def test_end_to_end_and_idempotent(make_sim):
+    sim = make_sim()
+    pipe = Pipeline(sim.store, sim.source)
+    reports = pipe.poll()
+    assert [r.sector for r in reports] == [5, 32, 60]
+    assert all(r.errors == 0 for r in reports)
+    n_timings = len(sim.store.timings("SIM", accepted_only=False))
+    assert pipe.poll() == []  # nothing new
+    pipe.process_sector(32)  # forced re-run replaces, never duplicates
+    assert len(sim.store.timings("SIM", accepted_only=False)) == n_timings
+    rec = sim.store.latest_ephemeris("SIM")
+    assert rec is not None
+    # published prediction ~2 years ahead agrees with the truth within 4 sigma
+    tp, sp = rec.as_prior().predict(900)
+    assert abs(tp - sim.truth.tc(900)) < 4 * sp
+
+
+def test_versions_accumulate(make_sim):
+    sim = make_sim()
+    Pipeline(sim.store, sim.source).poll()
+    history = sim.store.ephemeris_history("SIM")
+    assert [h.version for h in history] == list(range(1, len(history) + 1))
+    assert len(history) == 3
+
+
+def test_failure_isolated_to_one_planet(make_sim):
+    sim = make_sim()
+
+    class Broken(SyntheticSource):
+        def get_lightcurve(self, planet, sector):
+            raise RuntimeError("archive hiccup")
+
+    rep = Pipeline(sim.store, Broken([sim.truth])).process_sector(5)
+    assert rep.errors == 1
+    items = sim.store.review_items()
+    assert items
+    assert items[0].code == FlagCode.PIPELINE_ERROR
+    assert "archive hiccup" in items[0].message
+
+
+def test_publish_outputs(make_sim, tmp_path):
+    sim = make_sim()
+    Pipeline(sim.store, sim.source).poll()
+    assert export(sim.store, tmp_path)["catalog"] == 1
+    cat = json.loads((tmp_path / "catalog.json").read_text())
+    entry = cat["planets"][0]
+    assert entry["planet"] == "SIM"
+    assert entry["period_err_s"] > 0
+    assert cat["meta"]["time_system"] == "BJD_TDB"
+    assert (tmp_path / "CHANGELOG.md").read_text().startswith("# Changelog")
+    assert (tmp_path / "catalog.csv").exists()
+
+
+def test_catalog_only_planet_uses_prior(make_sim):
+    sim = make_sim(seed=3, sectors=(12,), with_history=False)
+    pipe = Pipeline(sim.store, sim.source)
+    pipe.poll()
+    res = pipe.last_update["SIM"]
+    assert res.fit is not None
+    assert res.fit.used_prior or any(f.code == FlagCode.CATALOG_INCONSISTENT for f in res.flags)
+
+
+def test_update_with_too_few_timings(make_sim):
+    sim = make_sim(with_history=False)
+    res = Pipeline(sim.store, NullSource()).update_ephemeris("SIM", "test")
+    assert res.status == Status.INSUFFICIENT_DATA
+    assert sim.store.latest_ephemeris("SIM") is None
