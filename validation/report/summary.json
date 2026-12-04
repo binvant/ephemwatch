@@ -1,0 +1,440 @@
+{
+ "simulation": {
+  "n_planets": 400,
+  "wall_s": 184.6802577972412,
+  "by_category": {
+   "clean_catalog_only": {
+    "planets": 80,
+    "transits": 2721,
+    "accepted": 2557,
+    "accept_rate": 0.9397280411613378,
+    "pull_std": 1.0941583014589715,
+    "pull_robust_std": 1.0909781664943667,
+    "frac_pull_gt3": 0.007430582714118107,
+    "frac_pull_gt5": 0.00039108330074305825,
+    "pred_pull_robust_std": 1.3467209506564506,
+    "pred_frac_gt3": 0.0,
+    "catalog_pred_robust_std": 0.7440166403672103,
+    "catalog_pred_frac_gt3": 0.05,
+    "median_pred_err_min": 0.25387481595578976,
+    "median_catalog_err_min": 6.231705164170568,
+    "any_review_or_block": 0.0,
+    "flag_rates": {
+     "excess_scatter": 0.3375,
+     "outliers_clipped": 0.0125
+    },
+    "errors": 0
+   },
+   "clean_with_history": {
+    "planets": 120,
+    "transits": 4114,
+    "accepted": 3991,
+    "accept_rate": 0.970102090422946,
+    "pull_std": 1.072444414631282,
+    "pull_robust_std": 1.0429322947193103,
+    "frac_pull_gt3": 0.008018040591330494,
+    "frac_pull_gt5": 0.00025056376847907793,
+    "pred_pull_robust_std": 0.9327592708520502,
+    "pred_frac_gt3": 0.008333333333333333,
+    "catalog_pred_robust_std": 0.5867228646817352,
+    "catalog_pred_frac_gt3": 0.008333333333333333,
+    "median_pred_err_min": 0.22157884420244367,
+    "median_catalog_err_min": 6.8792219791366795,
+    "any_review_or_block": 0.0,
+    "flag_rates": {
+     "excess_scatter": 0.16666666666666666,
+     "outliers_clipped": 0.008333333333333333
+    },
+    "errors": 0
+   },
+   "decay": {
+    "planets": 50,
+    "transits": 1692,
+    "accepted": 1646,
+    "accept_rate": 0.9728132387706856,
+    "pull_std": 1.0776053727938981,
+    "pull_robust_std": 1.0476960080465256,
+    "frac_pull_gt3": 0.007897934386391251,
+    "frac_pull_gt5": 0.0006075334143377885,
+    "pred_pull_robust_std": 4.562976734462029,
+    "pred_frac_gt3": 0.82,
+    "catalog_pred_robust_std": 1.8786371937506217,
+    "catalog_pred_frac_gt3": 0.24,
+    "median_pred_err_min": 0.3302527986958026,
+    "median_catalog_err_min": 6.527597636703372,
+    "any_review_or_block": 0.56,
+    "flag_rates": {
+     "excess_scatter": 0.8,
+     "period_change": 0.56,
+     "source_offset": 0.24,
+     "periodic_ttv": 0.34,
+     "previous_jump": 0.2
+    },
+    "errors": 0
+   },
+   "hard": {
+    "planets": 50,
+    "transits": 1618,
+    "accepted": 886,
+    "accept_rate": 0.5475896168108776,
+    "pull_std": 1.2261110126801698,
+    "pull_robust_std": 1.1009258501332304,
+    "frac_pull_gt3": 0.01805869074492099,
+    "frac_pull_gt5": 0.002257336343115124,
+    "pred_pull_robust_std": 0.8912334179581392,
+    "pred_frac_gt3": 0.04,
+    "catalog_pred_robust_std": 0.4782161371062968,
+    "catalog_pred_frac_gt3": 0.02,
+    "median_pred_err_min": 1.2169215408603646,
+    "median_catalog_err_min": 5.078979910712622,
+    "any_review_or_block": 0.0,
+    "flag_rates": {
+     "excess_scatter": 0.2,
+     "outliers_clipped": 0.04
+    },
+    "errors": 0
+   },
+   "mislabel": {
+    "planets": 50,
+    "transits": 1674,
+    "accepted": 1608,
+    "accept_rate": 0.9605734767025089,
+    "pull_std": 1.0698289662411467,
+    "pull_robust_std": 1.0231060482118026,
+    "frac_pull_gt3": 0.00808457711442786,
+    "frac_pull_gt5": 0.0,
+    "pred_pull_robust_std": 0.9350518434344949,
+    "pred_frac_gt3": 0.04,
+    "catalog_pred_robust_std": 0.8234530617650366,
+    "catalog_pred_frac_gt3": 0.02,
+    "median_pred_err_min": 0.223209673857092,
+    "median_catalog_err_min": 6.293133080003782,
+    "any_review_or_block": 0.0,
+    "flag_rates": {
+     "excess_scatter": 0.36
+    },
+    "errors": 0
+   },
+   "ttv": {
+    "planets": 50,
+    "transits": 2005,
+    "accepted": 1885,
+    "accept_rate": 0.940149625935162,
+    "pull_std": 1.0214636392975458,
+    "pull_robust_std": 0.9591895936605908,
+    "frac_pull_gt3": 0.007427055702917772,
+    "frac_pull_gt5": 0.0,
+    "pred_pull_robust_std": 6.109014274143929,
+    "pred_frac_gt3": 0.68,
+    "catalog_pred_robust_std": 5.575071607238198,
+    "catalog_pred_frac_gt3": 0.56,
+    "median_pred_err_min": 1.0479358857345167,
+    "median_catalog_err_min": 8.184818081896172,
+    "any_review_or_block": 0.82,
+    "flag_rates": {
+     "excess_scatter": 0.98,
+     "period_change": 0.58,
+     "periodic_ttv": 0.76,
+     "previous_jump": 0.3,
+     "source_offset": 0.34,
+     "outliers_clipped": 0.06
+    },
+    "errors": 0
+   }
+  },
+  "rejection_reasons": {
+   "low_snr": 804,
+   "missing_ingress": 285,
+   "missing_egress": 280,
+   "unbounded_timing_error": 131,
+   "few_baseline_points_after": 102,
+   "gap_inside_transit": 101,
+   "low_in_transit_coverage": 82,
+   "few_baseline_points_before": 70,
+   "depth_inconsistent": 51,
+   "timing_error_too_large": 27
+  },
+  "accepted_pull_gt5_all": 0.00039767756303189377,
+  "rejected_pull_gt5_all": 0.05714285714285714,
+  "flare_hit_transits": 185,
+  "flare_hit_accepted_pull_gt3": 0.1111111111111111,
+  "decay_detection": [
+   {
+    "expected_sigma": "0-3",
+    "n": 12,
+    "period_change_flag": 0.0,
+    "any_review": 0.0
+   },
+   {
+    "expected_sigma": "3-5",
+    "n": 9,
+    "period_change_flag": 0.1111111111111111,
+    "any_review": 0.1111111111111111
+   },
+   {
+    "expected_sigma": "5-10",
+    "n": 21,
+    "period_change_flag": 0.9047619047619048,
+    "any_review": 0.9047619047619048
+   },
+   {
+    "expected_sigma": "10-inf",
+    "n": 8,
+    "period_change_flag": 1.0,
+    "any_review": 1.0
+   }
+  ],
+  "decay_rate_pull_robust_std": 0.9714514254504366,
+  "decay_rate_pull_median": -0.4339829048275533,
+  "ttv_detection": [
+   {
+    "amplitude_min": "2-4",
+    "n": 15,
+    "any_review": 0.7333333333333333,
+    "periodic_ttv_flag": 0.7333333333333333
+   },
+   {
+    "amplitude_min": "4-7",
+    "n": 16,
+    "any_review": 0.875,
+    "periodic_ttv_flag": 0.8125
+   },
+   {
+    "amplitude_min": "7-11",
+    "n": 19,
+    "any_review": 0.8421052631578947,
+    "periodic_ttv_flag": 0.7368421052631579
+   }
+  ]
+ },
+ "real": {
+  "wasp12": {
+   "n_ours": 42,
+   "n_ours_accepted": 41,
+   "n_iw": 40,
+   "n_matched_accepted": 40,
+   "diff_mean_s": -1.4076568186283112,
+   "diff_std_s": 11.254987345167969,
+   "diff_median_abs_s": 9.562913328409195,
+   "median_err_ours_s": 44.021113268918,
+   "median_err_iw_s": 42.84144,
+   "dpdt_ms_per_yr": -34.725964254633155,
+   "dpdt_err_ms_per_yr": 3.516945957842932,
+   "status": "held",
+   "span_years": 13.640877208062419,
+   "n_used": 148
+  },
+  "wasp12_flags": [
+   {
+    "code": "period_change",
+    "severity": "review",
+    "message": "quadratic ephemeris preferred (dBIC=92.5); dP/dt = -34.7 +/- 3.5 ms/yr (9.9 sigma)"
+   },
+   {
+    "code": "periodic_ttv",
+    "severity": "review",
+    "message": "periodic timing signal: period 4565.0 epochs, amplitude 113 s, FAP 5.1e-27"
+   },
+   {
+    "code": "previous_jump",
+    "severity": "block",
+    "message": "new ephemeris differs from previous by -1.3 min (5.7 sigma) at epoch 2925"
+   }
+  ],
+  "database": {
+   "planets_fitted": 321,
+   "errors": 0,
+   "compared_with_iw": 314,
+   "median_abs_pred_diff_s": 3.3349044620990753,
+   "frac_within_1sigma": 0.9777070063694268,
+   "frac_within_3sigma": 0.9968152866242038,
+   "epoch_numbering_consistent": 314,
+   "status": {
+    "published": 314,
+    "held": 7
+   },
+   "flag_counts": {
+    "excess_scatter:info": 24,
+    "insufficient_data:block": 7,
+    "cycle_count_ambiguous:block": 3,
+    "periodic_ttv:review": 2,
+    "cycle_count_ambiguous:review": 1,
+    "period_change:review": 2,
+    "outliers_clipped:info": 3,
+    "source_offset:review": 1,
+    "excess_scatter:review": 3
+   },
+   "review_or_block_planets": 13,
+   "label_stats": {
+    "BJD": 215,
+    "BJD_TDB": 8153,
+    "BJD_TT": 28,
+    "BJD TDB": 18,
+    "HJD_TBD": 6,
+    "HJD_TDB": 11
+   },
+   "flagged": [
+    {
+     "planet": "HATS-47",
+     "flags": [
+      "cycle_count_ambiguous (block)",
+      "insufficient_data (block)"
+     ],
+     "messages": [
+      "11 transit time(s) could not be assigned an unambiguous epoch",
+      "not enough usable, unambiguously numbered transit times for a fit"
+     ]
+    },
+    {
+     "planet": "HATS-48",
+     "flags": [
+      "cycle_count_ambiguous (block)",
+      "insufficient_data (block)"
+     ],
+     "messages": [
+      "16 transit time(s) could not be assigned an unambiguous epoch",
+      "not enough usable, unambiguously numbered transit times for a fit"
+     ]
+    },
+    {
+     "planet": "Kepler-448",
+     "flags": [
+      "periodic_ttv (review)"
+     ],
+     "messages": [
+      "periodic timing signal: period 78.6 epochs, amplitude 63 s, FAP 1.1e-10"
+     ]
+    },
+    {
+     "planet": "TrES-3",
+     "flags": [
+      "cycle_count_ambiguous (review)"
+     ],
+     "messages": [
+      "1 transit time(s) could not be assigned an unambiguous epoch and were excluded"
+     ]
+    },
+    {
+     "planet": "WASP-012",
+     "flags": [
+      "period_change (review)",
+      "periodic_ttv (review)"
+     ],
+     "messages": [
+      "quadratic ephemeris preferred (dBIC=96.4); dP/dt = -35.2 +/- 3.5 ms/yr (10.1 sigma)",
+      "periodic timing signal: period 4565.0 epochs, amplitude 115 s, FAP 4.2e-28"
+     ]
+    },
+    {
+     "planet": "XO-6",
+     "flags": [
+      "excess_scatter (review)",
+      "source_offset (review)"
+     ],
+     "messages": [
+      "timing scatter exceeds quoted errors; jitter 166 s (4.8x median error) added in quadrature",
+      "source '2020MNRAS.491.2760G' is offset by -413 +/- 64 s"
+     ]
+    },
+    {
+     "planet": "HATS-72",
+     "flags": [
+      "cycle_count_ambiguous (block)",
+      "insufficient_data (block)"
+     ],
+     "messages": [
+      "5 transit time(s) could not be assigned an unambiguous epoch",
+      "not enough usable, unambiguously numbered transit times for a fit"
+     ]
+    },
+    {
+     "planet": "WASP-148",
+     "flags": [
+      "excess_scatter (review)"
+     ],
+     "messages": [
+      "timing scatter exceeds quoted errors; jitter 710 s (3.5x median error) added in quadrature"
+     ]
+    },
+    {
+     "planet": "WASP-161",
+     "flags": [
+      "excess_scatter (review)",
+      "period_change (review)"
+     ],
+     "messages": [
+      "timing scatter exceeds quoted errors; jitter 1480 s (13.6x median error) added in quadrature",
+      "quadratic ephemeris preferred (dBIC=53.6); dP/dt = -15590.5 +/- 594.9 ms/yr (26.2 sigma)"
+     ]
+    },
+    {
+     "planet": "WASP-178",
+     "flags": [
+      "insufficient_data (block)"
+     ],
+     "messages": [
+      "not enough usable, unambiguously numbered transit times for a fit"
+     ]
+    },
+    {
+     "planet": "CoRoT-09",
+     "flags": [
+      "insufficient_data (block)"
+     ],
+     "messages": [
+      "not enough usable, unambiguously numbered transit times for a fit"
+     ]
+    },
+    {
+     "planet": "WASP-114",
+     "flags": [
+      "insufficient_data (block)"
+     ],
+     "messages": [
+      "not enough usable, unambiguously numbered transit times for a fit"
+     ]
+    },
+    {
+     "planet": "WASP-189",
+     "flags": [
+      "insufficient_data (block)"
+     ],
+     "messages": [
+      "not enough usable, unambiguously numbered transit times for a fit"
+     ]
+    }
+   ]
+  },
+  "forward_raw_errors": {
+   "pipeline": {
+    "robust_std": 1.7195151776382487,
+    "frac_gt3": 0.18446601941747573,
+    "n": 103
+   },
+   "naive": {
+    "robust_std": 2.6428207316484325,
+    "frac_gt3": 0.3786407766990291,
+    "n": 103
+   }
+  },
+  "literature_error_model": {
+   "chosen": {
+    "scale": 2.5,
+    "floor_s": 90.0
+   },
+   "test_before": {
+    "n": 56,
+    "robust_std": 1.903231396526105,
+    "frac_gt3": 0.19642857142857142,
+    "frac_gt5": 0.03571428571428571
+   },
+   "test_after": {
+    "n": 56,
+    "robust_std": 0.7967444610102972,
+    "frac_gt3": 0.017857142857142856,
+    "frac_gt5": 0.0
+   },
+   "n_train_planets_used": 47
+  }
+ }
+}
