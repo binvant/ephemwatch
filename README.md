@@ -118,7 +118,7 @@ new commit, so the history of `main` has only code. The catalog is
 branch.
 
 A run does not start a new sector after 240 minutes (`poll --time-budget-min 240`), and the next run
-continues. The service downloads light curves in parallel, so a sector for the full catalog takes
+continues. The service downloads light curves in parallel. A sector for the full catalog takes
 approximately 0.5 to 3 minutes (sectors 1 and 2: 181 s and 29 s). The first backfill of 109 sectors
 takes some hours. After that, a run has work only when TESS releases a new sector, approximately one
 time each month.
@@ -179,8 +179,9 @@ in 15.8 years. Recent papers give −30.9 ± 0.8 ms/yr (Sodickson & Grunblatt 20
 1.7σ higher, and I did not find the cause yet.
 
 The live run also showed a false flag. The periodic-TTV check reported WASP-12 b with a period of 5,286
-orbits. That is the full data span, so the signal was the decay curve and not a periodic TTV. I
-corrected the check. It now uses only periods with two or more cycles in the data. When the period
+orbits. That is the full data span, so the signal was the decay curve and not a periodic TTV.
+
+I corrected the check. It now uses only periods with two or more cycles in the data. When the period
 changes, it examines the residuals of the quadratic model. The review rates in the simulation did not
 change, and WASP-12 b now has only the period-change flag.
 
