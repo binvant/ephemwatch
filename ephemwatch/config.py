@@ -80,3 +80,5 @@ class Config:
     fit: FitConfig = field(default_factory=FitConfig)
     gates: GateConfig = field(default_factory=GateConfig)
     ephemeris: EphemerisConfig = field(default_factory=EphemerisConfig)
+    # Light curves that the pipeline downloads at the same time. The fits stay sequential.
+    download_workers: int = 8

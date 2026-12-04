@@ -1,5 +1,6 @@
 import json
 
+from ephemwatch.config import Config
 from ephemwatch.models import FlagCode, Status
 from ephemwatch.pipeline import Pipeline
 from ephemwatch.publish import export
@@ -93,3 +94,12 @@ def test_poll_limits_continue_in_the_next_poll(make_sim):
     assert [r.sector for r in reports] == [32, 60]
     assert pipe.pending_sectors == []
     assert all(r.runtime_s >= r.download_s >= 0 for r in reports)
+
+
+def test_parallel_downloads_give_the_same_result(make_sim):
+    results = []
+    for workers in (1, 8):
+        sim = make_sim()
+        Pipeline(sim.store, sim.source, Config(download_workers=workers)).poll()
+        results.append([(m.tc, m.tc_err, m.accepted) for m in sim.store.timings("SIM", accepted_only=False)])
+    assert results[0] == results[1]

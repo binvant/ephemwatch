@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import time
 import traceback
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -85,7 +86,6 @@ class Pipeline:
         self.last_update: dict[str, UpdateResult] = {}
         #: Sectors that the last poll did not process because of its limits.
         self.pending_sectors: list[int] = []
-        self._download_s = 0.0
 
     # ------------------------------------------------------------- triggers
     def poll(self, max_sectors: int | None = None, time_budget_s: float | None = None) -> list[SectorReport]:
@@ -117,34 +117,51 @@ class Pipeline:
         return reports
 
     def process_sector(self, sector: int) -> SectorReport:
-        start, self._download_s = time.monotonic(), 0.0
+        """Measure and update each catalog planet in ``sector``.
+
+        Parallel threads download the light curves, and the fits run one by one in
+        this thread. ``download_s`` in the report is the time that the fits waited
+        for downloads.
+        """
+        start = time.monotonic()
         targets = self.source.targets_in_sector(sector, self.store.list_planets())
         report = SectorReport(sector=sector, planets=len(targets))
-        for p in targets:
-            try:
-                ms = self.measure_sector(p, sector)
-                report.transits_accepted += sum(m.accepted for m in ms)
-                report.transits_rejected += sum(not m.accepted for m in ms)
-                res = self.update_ephemeris(p.name, trigger=f"{self.source.name} sector {sector}")
-            except Exception as ex:  # one bad planet must not stop the run. A person examines it.
-                report.errors += 1
-                log.exception("planet %s sector %s failed", p.name, sector)
-                err = Flag(
-                    FlagCode.PIPELINE_ERROR,
-                    Severity.BLOCK,
-                    f"{type(ex).__name__}: {ex}",
-                    {"traceback": traceback.format_exc()[-2000:]},
-                )
-                self.store.enqueue(p.name, [err], None)
-                continue
-            if res.status == Status.PUBLISHED:
-                report.published += 1
-            elif res.status == Status.HELD:
-                report.held += 1
+        with ThreadPoolExecutor(max_workers=max(1, self.cfg.download_workers)) as pool:
+            downloads = [pool.submit(self.source.get_lightcurve, p, sector) for p in targets]
+            for p, download in zip(targets, downloads, strict=True):
+                self._process_planet(p, sector, download, report)
         self.store.mark_processed(sector, self.source.name, len(targets))
         report.runtime_s = round(time.monotonic() - start, 1)
-        report.download_s = round(self._download_s, 1)
+        report.download_s = round(report.download_s, 1)
         return report
+
+    def _process_planet(
+        self, p: Planet, sector: int, download: Future[LightCurve | None], report: SectorReport
+    ) -> None:
+        try:
+            t_wait = time.monotonic()
+            raw = download.result()
+            report.download_s += time.monotonic() - t_wait
+            if raw is not None:
+                ms = self.measure_sector(p, sector, raw)
+                report.transits_accepted += sum(m.accepted for m in ms)
+                report.transits_rejected += sum(not m.accepted for m in ms)
+            res = self.update_ephemeris(p.name, trigger=f"{self.source.name} sector {sector}")
+        except Exception as ex:  # one bad planet must not stop the run. A person examines it.
+            report.errors += 1
+            log.exception("planet %s sector %s failed", p.name, sector)
+            err = Flag(
+                FlagCode.PIPELINE_ERROR,
+                Severity.BLOCK,
+                f"{type(ex).__name__}: {ex}",
+                {"traceback": traceback.format_exc()[-2000:]},
+            )
+            self.store.enqueue(p.name, [err], None)
+            return
+        if res.status == Status.PUBLISHED:
+            report.published += 1
+        elif res.status == Status.HELD:
+            report.held += 1
 
     # ---------------------------------------------------------- measurement
     def current_prior(self, planet: Planet) -> Prior:
@@ -174,11 +191,15 @@ class Pipeline:
             self.store.upsert_planet(planet)
         return sf
 
-    def measure_sector(self, planet: Planet, sector: int) -> list[TransitMeasurement]:
-        """Measure, gate and store each transit of ``planet`` in ``sector``."""
-        t_download = time.monotonic()
-        raw = self.source.get_lightcurve(planet, sector)
-        self._download_s += time.monotonic() - t_download
+    def measure_sector(
+        self, planet: Planet, sector: int, raw: LightCurve | None = None
+    ) -> list[TransitMeasurement]:
+        """Measure, gate and store each transit of ``planet`` in ``sector``.
+
+        If ``raw`` is not given, the source downloads the light curve.
+        """
+        if raw is None:
+            raw = self.source.get_lightcurve(planet, sector)
         if raw is None:
             return []
         lc = raw.clean()
