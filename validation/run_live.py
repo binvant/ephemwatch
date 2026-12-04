@@ -10,6 +10,9 @@ Check 4  The light curves from MAST agree with the reference files (sectors 20
          and 43), and give the same transit times.
 Check 5  The full pipeline polls MAST for WASP-12 b, as the service does, and
          measures all TESS sectors.
+Check 6  (optional, --catalog-sector) The full pipeline processes one sector for
+         all planets in the NASA Exoplanet Archive. This measures the time that
+         the service uses for each sector.
 
 Each check records its error and does not stop the other checks. The exit code
 is 1 if a check fails.
@@ -25,6 +28,7 @@ import os
 import re
 import time
 import traceback
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from typing import Any
@@ -130,8 +134,20 @@ def check_archive(iw: Planet) -> dict:
 
 def check_sectors() -> dict:
     src = MastSource()
+    probe, calls = src._sector_has_data, []
+
+    def counted(sector: int) -> bool:
+        calls.append(sector)
+        return probe(sector)
+
+    src._sector_has_data = counted  # type: ignore[method-assign]
     sectors = src.available_sectors()
-    return {"latest_sector": max(sectors), "n_sectors": len(sectors), "ok": max(sectors) >= 90}
+    return {
+        "latest_sector": max(sectors),
+        "n_sectors": len(sectors),
+        "queries": calls,
+        "ok": max(sectors) >= 90 and len(calls) <= 15,
+    }
 
 
 def reference_sectors(tic: int) -> list[int]:
@@ -247,10 +263,33 @@ def check_full_poll(planet: Planet, t4: pd.DataFrame, latest: int | None) -> dic
     return out
 
 
+def check_catalog_sector(sector: int) -> dict:
+    planets = fetch_exoplanet_archive()
+    with Store() as store:
+        for p in planets:
+            store.upsert_planet(p)
+        pipe = Pipeline(store, FixedSectors(MastSource(), [sector]))
+        t0 = time.time()
+        report = pipe.poll()[0]
+        runtime = time.time() - t0
+        updates = list(pipe.last_update.values())
+    return {
+        "sector": sector,
+        "catalog_planets": len(planets),
+        "report": asdict(report),
+        "poll_runtime_s": round(runtime, 1),
+        "s_per_planet": round(runtime / max(report.planets, 1), 2),
+        "statuses": dict(Counter(str(u.status) for u in updates)),
+        "flag_counts": dict(Counter(str(f.code) for u in updates for f in u.flags)),
+        "ok": report.planets > 20 and report.errors <= 0.05 * report.planets,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tt", required=True, help="path to a local clone of transit-timing/tt")
     ap.add_argument("--out", default="live_results.json")
+    ap.add_argument("--catalog-sector", default=None, help="run check 6 on this sector, or on 'latest'")
     a = ap.parse_args()
     db = os.path.join(a.tt, "3_database")
     all_planets = load_ivshina_winn_targets(os.path.join(db, "1_target_list.csv"))
@@ -263,6 +302,9 @@ def main() -> int:
     run_check(results, "3_targets", lambda: check_targets(planet, all_planets))
     run_check(results, "4_lightcurves", lambda: check_lightcurves(planet, a.tt, t4))
     run_check(results, "5_full_poll", lambda: check_full_poll(planet, t4, latest))
+    if a.catalog_sector:
+        sector = latest if a.catalog_sector == "latest" else int(a.catalog_sector)
+        run_check(results, "6_catalog_sector", lambda: check_catalog_sector(int(sector or 0)))
     with open(a.out, "w") as fh:
         json.dump(results, fh, indent=1, default=float)
     print("=== LIVE RESULTS ===")

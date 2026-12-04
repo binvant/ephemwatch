@@ -34,7 +34,7 @@ jobs:
       - name: Get the reference data of Ivshina & Winn (2022)
         run: git clone -q --depth 1 https://github.com/transit-timing/tt /tmp/tt
       - name: Run the live tests
-        run: python -I validation/run_live.py --tt /tmp/tt --out live_results.json
+        run: python -I validation/run_live.py --tt /tmp/tt --out live_results.json --catalog-sector latest
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v4
