@@ -59,8 +59,14 @@ def cmd_ingest_timings(store: Store, args: argparse.Namespace) -> int:
 def cmd_process(store: Store, args: argparse.Namespace) -> int:
     source = MastSource(known_max=store.max_processed_sector(MastSource.name))
     pipe = Pipeline(store, source)
-    reports = pipe.poll() if args.cmd == "poll" else [pipe.process_sector(args.sector)]
+    if args.cmd == "poll":
+        budget = args.time_budget_min * 60 if args.time_budget_min is not None else None
+        reports = pipe.poll(max_sectors=args.max_sectors, time_budget_s=budget)
+    else:
+        reports = [pipe.process_sector(args.sector)]
     print(json.dumps([asdict(r) for r in reports], indent=1))
+    if pipe.pending_sectors:
+        print(f"{len(pipe.pending_sectors)} sectors are left for the next poll")
     return 1 if any(r.errors for r in reports) else 0
 
 
@@ -108,7 +114,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     t.add_argument("csv")
 
-    sub.add_parser("poll", help="process all new TESS sectors from MAST")
+    q = sub.add_parser("poll", help="process all new TESS sectors from MAST")
+    q.add_argument("--max-sectors", type=int, default=None, help="do not process more sectors than this")
+    q.add_argument(
+        "--time-budget-min", type=float, default=None, help="do not start a new sector after these minutes"
+    )
     s = sub.add_parser("process-sector", help="process one TESS sector, also if it was processed before")
     s.add_argument("sector", type=int)
 

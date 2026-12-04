@@ -15,9 +15,9 @@ venv/
 coverage.xml
 htmlcov/
 
-# Local state and scratch files (the scheduled workflow commits state/ and public/)
+# Local state and scratch files (the service keeps its state on the data branch)
 *.db
-!state/ephemwatch.db
+data/
 
 # The raw validation outputs are large, and the fixed seeds can make them again.
 # The repository keeps only the summary report in validation/report/.

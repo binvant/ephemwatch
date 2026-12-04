@@ -111,9 +111,16 @@ uncertainties are in seconds.
 ### Run it as a service
 
 The workflow [`.github/workflows/ephemwatch.yml`](.github/workflows/ephemwatch.yml) runs `poll` and
-`publish`, then commits the outputs. At the moment, you can only start it manually. The connectors work
-(see [Live archive tests](#live-archive-tests)), but the first run must process all 109 sectors. That
-is more than the 6-hour limit of one GitHub job (see [Limitations](#limitations)).
+`publish` every 6 hours. It keeps the state and the outputs on the
+[`data`](https://github.com/binvant/ephemwatch/tree/data) branch. Each run replaces that branch with one
+new commit, so the history of `main` has only code. The catalog is
+[`public/catalog.json`](https://github.com/binvant/ephemwatch/blob/data/public/catalog.json) on that
+branch.
+
+A run does not start a new sector after 240 minutes (`poll --time-budget-min 240`), and the next run
+continues. One sector for the full catalog takes approximately 40 minutes, so the first backfill of 109
+sectors takes approximately 5 days. After the backfill, a run has work only when TESS releases a new
+sector, approximately one time each month.
 
 ## Results on real data
 
@@ -164,8 +171,11 @@ in 15.8 years. Recent papers give −30.9 ± 0.8 ms/yr (Sodickson & Grunblatt 20
 −32.0 ± 0.8 ms/yr ([Biswas et al. 2025](https://arxiv.org/abs/2510.06589)). My value is 2.2σ and
 1.7σ higher, and I did not find the cause yet.
 
-The live run also showed a false flag. The periodic-TTV check reports WASP-12 b with a period of 5,286
-orbits. That is the full data span, so the signal is the decay curve and not a periodic TTV.
+The live run also showed a false flag. The periodic-TTV check reported WASP-12 b with a period of 5,286
+orbits. That is the full data span, so the signal was the decay curve and not a periodic TTV. I
+corrected the check. It now uses only periods with two or more cycles in the data. When the period
+changes, it examines the residuals of the quadratic model. The review rates in the simulation did not
+change, and WASP-12 b now has only the period-change flag.
 
 ## Simulation tests
 
@@ -234,7 +244,7 @@ ephemwatch/
     ├── synthetic.py   simulated sectors with known true values
     ├── catalog.py     planet catalogs (NASA Exoplanet Archive, CSV)
     └── published.py   published transit times
-tests/                 85 unit and integration tests
+tests/                 88 unit and integration tests
 validation/            simulation tests, real-data tests and the report
 docs/                  README figures and the script that makes them
 ```
@@ -244,7 +254,7 @@ docs/                  README figures and the script that makes them
 ```bash
 pip install -e ".[dev]"
 pre-commit install          # optional: run ruff and mypy at each commit
-pytest --cov                # 85 tests, ~95% coverage
+pytest --cov                # 88 tests, ~95% coverage
 ruff check . && ruff format --check . && mypy
 ```
 
@@ -263,9 +273,8 @@ the live tests each week. For more information, see
 
 ## Limitations
 
-- One sector for the full catalog takes approximately 40 minutes on a GitHub runner. The first run of
-  the service must process 109 sectors. Because of this, each run must have a limit on its sectors
-  before the daily schedule can start.
+- GitHub turns off scheduled workflows in a public repository after 60 days with no activity. If this
+  occurs, turn on the `ephemwatch` workflow again in the Actions tab.
 - In sector 109, ephemwatch rejected 286 of 604 transits. I did not examine the reasons yet.
 - The model uses circular orbits only. I tested 2-minute cadence data, but not full-frame-image
   cadences.
@@ -277,8 +286,9 @@ the live tests each week. For more information, see
 ## Roadmap
 
 - [x] Run the connectors against the live archives
-- [ ] Limit the sectors in each run, then start the daily schedule
-- [ ] Ignore periodic-TTV signals with a period longer than half of the data span
+- [x] Limit the time of each run, and start the schedule
+- [x] Ignore periodic-TTV signals with a period longer than half of the data span
+- [ ] Find why ephemwatch rejects many transits in the full catalog
 - [ ] Add full-frame-image cadences (200 s, 600 s and 1800 s)
 - [ ] Add eccentric orbits and joint TTV models
 - [ ] Make a public catalog page and an API

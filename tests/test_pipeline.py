@@ -80,3 +80,16 @@ def test_update_with_too_few_timings(make_sim):
     res = Pipeline(sim.store, NullSource()).update_ephemeris("SIM", "test")
     assert res.status == Status.INSUFFICIENT_DATA
     assert sim.store.latest_ephemeris("SIM") is None
+
+
+def test_poll_limits_continue_in_the_next_poll(make_sim):
+    sim = make_sim()
+    pipe = Pipeline(sim.store, sim.source)
+    assert [r.sector for r in pipe.poll(max_sectors=1)] == [5]
+    assert pipe.pending_sectors == [32, 60]
+    assert pipe.poll(time_budget_s=0) == []
+    assert pipe.pending_sectors == [32, 60]
+    reports = pipe.poll()
+    assert [r.sector for r in reports] == [32, 60]
+    assert pipe.pending_sectors == []
+    assert all(r.runtime_s >= r.download_s >= 0 for r in reports)

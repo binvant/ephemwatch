@@ -1,16 +1,24 @@
 # This is the automatic service. It finds new TESS sectors on MAST, refreshes the
-# ephemerides, and commits the public catalog and the review queue to the repository.
+# ephemerides, and publishes the catalog and the review queue.
 #
-# At the moment, you can only start this workflow manually. The live-archives workflow
-# shows that the connectors work, but one sector for the full catalog takes approximately
-# 40 minutes. The first run must process all sectors, and that is more than the 6-hour
-# limit of one job. Add a limit on the sectors for each run before you start the schedule.
+# The state (a gzip SQLite file) and the public outputs are on the "data" branch.
+# Each run replaces that branch with one new commit. Because of this, the history of
+# main has only code, and the repository does not grow. The changelog in public/ keeps the
+# history of each ephemeris.
+#
+# A run does not start a new sector after 240 minutes. The next run continues with
+# the sectors that are left, so the first backfill takes some days.
 name: ephemwatch
 
 on:
-  workflow_dispatch: {}
-  # schedule:
-  #   - cron: "17 9 * * *"     # daily, 09:17 UTC
+  workflow_dispatch:
+    inputs:
+      max_sectors:
+        description: "Optional: process no more than this number of sectors"
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 */6 * * *"  # every 6 hours
 
 permissions:
   contents: write
@@ -22,7 +30,9 @@ concurrency:
 jobs:
   poll:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 330
+    env:
+      DB: data/state/ephemwatch.db
     steps:
       # actions/checkout does not support SHA-256 repositories yet, so check out manually.
       - name: Checkout (SHA-256 repository)
@@ -42,22 +52,54 @@ jobs:
         run: pip install -e ".[mast,dev]"
       - name: Tests must pass before anything is published
         run: pytest -q
+      # If this step fails, the later steps do not change the data branch.
+      - name: Get the state from the data branch
+        id: state
+        run: |
+          mkdir -p data
+          set +e
+          git ls-remote --exit-code origin refs/heads/data > /dev/null
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            git fetch -q --depth 1 origin refs/heads/data
+            git archive FETCH_HEAD | tar -x -C data
+            gunzip -f data/state/ephemwatch.db.gz
+          elif [ "$rc" -eq 2 ]; then
+            echo "There is no data branch. This is the first run."
+          else
+            exit "$rc"
+          fi
       - name: Catalog (first run only)
         run: |
-          if [ ! -f state/ephemwatch.db ]; then
-            mkdir -p state
-            ephemwatch --db state/ephemwatch.db load-catalog --exoplanet-archive
+          if [ ! -f "$DB" ]; then
+            mkdir -p data/state
+            ephemwatch --db "$DB" load-catalog --exoplanet-archive
           fi
       - name: Process new sectors
-        run: ephemwatch --db state/ephemwatch.db -v poll
-      - name: Publish
-        if: always()
-        run: ephemwatch --db state/ephemwatch.db publish --out public
-      - name: Commit outputs
-        if: always()
+        env:
+          MAX_SECTORS: ${{ inputs.max_sectors }}
         run: |
-          git config user.name "ephemwatch-bot"
-          git config user.email "ephemwatch-bot@users.noreply.github.com"
-          git add state public
-          git diff --cached --quiet || git commit -m "ephemwatch: automated update"
-          git push origin HEAD:${{ github.ref_name }}
+          args=(--time-budget-min 240)
+          if [ -n "$MAX_SECTORS" ]; then args+=(--max-sectors "$MAX_SECTORS"); fi
+          ephemwatch --db "$DB" -v poll "${args[@]}"
+      - name: Publish
+        if: always() && steps.state.outcome == 'success'
+        run: |
+          if [ -f "$DB" ]; then ephemwatch --db "$DB" publish --out data/public; fi
+      - name: Save the state to the data branch
+        if: always() && steps.state.outcome == 'success'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f "$DB" ]; then
+            echo "There is no state to save."
+            exit 0
+          fi
+          gzip -9 -f "$DB"
+          cd data
+          git init -q --object-format=sha256 -b data
+          git add -A
+          git -c user.name=ephemwatch-bot -c user.email=ephemwatch-bot@users.noreply.github.com \
+            commit -q -m "ephemwatch data, $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" data:data

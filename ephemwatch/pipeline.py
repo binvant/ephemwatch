@@ -13,6 +13,7 @@ planets and sends the failure to the review queue.
 from __future__ import annotations
 
 import logging
+import time
 import traceback
 from dataclasses import dataclass, field
 
@@ -61,6 +62,8 @@ class SectorReport:
     errors: int = 0
     transits_accepted: int = 0
     transits_rejected: int = 0
+    runtime_s: float = 0.0
+    download_s: float = 0.0
 
 
 @dataclass
@@ -80,17 +83,41 @@ class Pipeline:
         self.cfg = config or Config()
         #: The most recent :class:`UpdateResult` for each planet (for diagnostics).
         self.last_update: dict[str, UpdateResult] = {}
+        #: Sectors that the last poll did not process because of its limits.
+        self.pending_sectors: list[int] = []
+        self._download_s = 0.0
 
     # ------------------------------------------------------------- triggers
-    def poll(self) -> list[SectorReport]:
-        """Process each available sector that the pipeline did not process before."""
-        return [
-            self.process_sector(s)
+    def poll(self, max_sectors: int | None = None, time_budget_s: float | None = None) -> list[SectorReport]:
+        """Process each available sector that the pipeline did not process before.
+
+        The pipeline processes the sectors in time order. It does not start a new sector
+        after ``max_sectors`` sectors, or after ``time_budget_s`` seconds. The next poll
+        continues with the sectors that are left (see :attr:`pending_sectors`).
+        """
+        todo = [
+            s
             for s in sorted(self.source.available_sectors())
             if not self.store.is_processed(s, self.source.name)
         ]
+        start = time.monotonic()
+        reports: list[SectorReport] = []
+        for i, s in enumerate(todo):
+            if max_sectors is not None and len(reports) >= max_sectors:
+                self.pending_sectors = todo[i:]
+                break
+            if time_budget_s is not None and time.monotonic() - start >= time_budget_s:
+                self.pending_sectors = todo[i:]
+                break
+            reports.append(self.process_sector(s))
+        else:
+            self.pending_sectors = []
+        if self.pending_sectors:
+            log.info("%d sectors are left for the next poll", len(self.pending_sectors))
+        return reports
 
     def process_sector(self, sector: int) -> SectorReport:
+        start, self._download_s = time.monotonic(), 0.0
         targets = self.source.targets_in_sector(sector, self.store.list_planets())
         report = SectorReport(sector=sector, planets=len(targets))
         for p in targets:
@@ -115,6 +142,8 @@ class Pipeline:
             elif res.status == Status.HELD:
                 report.held += 1
         self.store.mark_processed(sector, self.source.name, len(targets))
+        report.runtime_s = round(time.monotonic() - start, 1)
+        report.download_s = round(self._download_s, 1)
         return report
 
     # ---------------------------------------------------------- measurement
@@ -147,7 +176,9 @@ class Pipeline:
 
     def measure_sector(self, planet: Planet, sector: int) -> list[TransitMeasurement]:
         """Measure, gate and store each transit of ``planet`` in ``sector``."""
+        t_download = time.monotonic()
         raw = self.source.get_lightcurve(planet, sector)
+        self._download_s += time.monotonic() - t_download
         if raw is None:
             return []
         lc = raw.clean()
