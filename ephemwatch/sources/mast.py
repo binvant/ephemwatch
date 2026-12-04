@@ -1,16 +1,14 @@
 """Live TESS data from MAST (SPOC 2-minute light curves).
 
-NOTE: This module must have network access to MAST. Nobody ran it against the
-live archive yet, because MAST was not reachable from the build environment.
-The tests for the pipeline after this module use
-:class:`~ephemwatch.sources.local.LocalSource` and
-:class:`~ephemwatch.sources.synthetic.SyntheticSource`. These classes implement
-the same :class:`~ephemwatch.sources.base.LightCurveSource` protocol.
+The live tests in ``validation/run_live.py`` run this module against the real
+archive on a GitHub runner (the ``live-archives`` workflow). They make sure that
+the light curves agree with the reference files of Ivshina & Winn (2022).
 """
 
 from __future__ import annotations
 
 import importlib
+import time
 from collections.abc import Sequence
 from types import ModuleType
 from typing import Any
@@ -21,6 +19,16 @@ from ..models import LightCurve, Planet
 from ..timesys import BTJD_OFFSET
 
 _QUERY_CHUNK = 400  # TIC IDs per MAST query
+_SECTOR_1_START_JD = 2458324.5  # 2018-07-25, the start of TESS sector 1
+_SECTOR_DAYS = 27.4  # mean length of a sector
+_RELEASE_LAG_SECTORS = 3  # SPOC light curves come to MAST some weeks after a sector ends
+_UNIX_EPOCH_JD = 2440587.5
+
+
+def estimate_latest_sector(now_jd: float) -> int:
+    """Estimate the newest sector with SPOC light curves on MAST from the date."""
+    elapsed = int((now_jd - _SECTOR_1_START_JD) / _SECTOR_DAYS) + 1
+    return max(1, elapsed - _RELEASE_LAG_SECTORS)
 
 
 def _optional(module: str) -> ModuleType:
@@ -57,11 +65,13 @@ class MastSource:
         first_sector: int = 1,
         max_probe_ahead: int = 4,
         known_max: int | None = None,
+        now_jd: float | None = None,
     ):
         self.exptime = exptime
         self.first_sector = first_sector
         self.max_probe_ahead = max_probe_ahead
         self.known_max = known_max
+        self.now_jd = now_jd
 
     @staticmethod
     def _sector_has_data(sector: int) -> bool:
@@ -76,9 +86,11 @@ class MastSource:
     def available_sectors(self) -> list[int]:
         """Return all sectors up to the newest sector with SPOC light curves on MAST.
 
+        The search starts at ``known_max``. If ``known_max`` is not set, the search
+        starts near the sector that the date predicts, so it uses only a few queries.
         The search does not stop at a few empty sector numbers in sequence.
         """
-        latest = self.known_max or (self.first_sector - 1)
+        latest = self.known_max or self._last_sector_with_data(self._estimate())
         probe, misses = latest + 1, 0
         while misses < self.max_probe_ahead:
             if self._sector_has_data(probe):
@@ -87,6 +99,20 @@ class MastSource:
                 misses += 1
             probe += 1
         return list(range(self.first_sector, latest + 1))
+
+    def _estimate(self) -> int:
+        now = self.now_jd if self.now_jd is not None else time.time() / 86400.0 + _UNIX_EPOCH_JD
+        return estimate_latest_sector(now)
+
+    def _last_sector_with_data(self, guess: int) -> int:
+        """Return a sector with data at or below ``guess``. The step doubles after each miss."""
+        sector, step = max(guess, self.first_sector), 1
+        while sector >= self.first_sector:
+            if self._sector_has_data(sector):
+                return sector
+            sector -= step
+            step *= 2
+        return self.first_sector - 1
 
     def targets_in_sector(self, sector: int, planets: Sequence[Planet]) -> list[Planet]:
         by_tic = {str(p.tic): p for p in planets if p.tic}

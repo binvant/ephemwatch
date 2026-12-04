@@ -296,8 +296,8 @@ def fit_transit(
     sig_white = max(sig_profile, _likelihood_width(search.grid, search.chi2_grids[order]))
     resid = (f - model)[prof.mask]
     beta = beta_factor(resid, cadence, cfg.beta_bin_minutes)
-    # Quoted flux errors can be too large or too small. In a real TESS sector of
-    # WASP-12, FLUX_ERR is two times the true scatter. With enough points, the measured
+    # Quoted flux errors can be too large or too small. In the sector 20 file of
+    # Ivshina & Winn for WASP-12, FLUX_ERR is two times the true scatter. With enough points, the measured
     # scatter is the better noise estimate, so rescale in the two directions. With
     # few points, only increase the errors.
     scale = np.sqrt(chi2_red) if dof >= _MIN_DOF_FOR_RESCALE_DOWN else np.sqrt(max(chi2_red, 1.0))

@@ -111,9 +111,9 @@ uncertainties are in seconds.
 ### Run it as a service
 
 The workflow [`.github/workflows/ephemwatch.yml`](.github/workflows/ephemwatch.yml) runs `poll` and
-`publish`, then commits the outputs. At the moment, you can only start it manually, because I did not
-test the live MAST connector yet (see [Limitations](#limitations)). After a good first run, remove the
-comment marks from the `schedule` block.
+`publish`, then commits the outputs. At the moment, you can only start it manually. The connectors work
+(see [Live archive tests](#live-archive-tests)), but the first run must process all 109 sectors. That
+is more than the 6-hour limit of one GitHub job (see [Limitations](#limitations)).
 
 ## Results on real data
 
@@ -142,6 +142,30 @@ For all 382 systems:
 - Published error bars are too small. I fit only the timings from before TESS and predicted the TESS
   transits. For 20% of the planets, the prediction was wrong by more than 3σ. An error model that I
   calibrated on one half of the planets decreased this to 2% on the other half. It is now the default.
+
+## Live archive tests
+
+My build environment cannot reach MAST, but the GitHub runners can. The `live-archives` workflow runs
+[`validation/run_live.py`](validation/run_live.py) on a runner each week, and you can also start it
+from the Actions tab. It compares the live data with the reference files of Ivshina & Winn. The first
+run gave these results ([`live.json`](validation/report/live.json)):
+
+| Check | Result |
+|---|---|
+| Catalog download (NASA Exoplanet Archive) | 4,736 transiting planets. The period of WASP-12 b agrees to 0.04 s. |
+| Sector discovery | Sector 109 is the newest. The search used 5 queries and 2 s. |
+| Target query | WASP-12 is in sectors 20, 43, 44, 45, 71 and 72, with no false hits. |
+| Light curves, sectors 20 and 43 | The same cadences as the reference files. Transit times agree to a median of 0.4 s. |
+| Full poll for WASP-12 b | 109 sectors in 35 s. ephemwatch accepted 119 of 122 TESS transits and held the update for review. |
+| One sector for the full catalog | Sector 109: 72 planets in 41 minutes, 49 updates published, 0 errors. |
+
+With all six TESS sectors, the decay rate of WASP-12 b is −35.1 ± 1.7 ms/yr, from 226 transit times
+in 15.8 years. Recent papers give −30.9 ± 0.8 ms/yr (Sodickson & Grunblatt 2025) and
+−32.0 ± 0.8 ms/yr ([Biswas et al. 2025](https://arxiv.org/abs/2510.06589)). My value is 2.2σ and
+1.7σ higher, and I did not find the cause yet.
+
+The live run also showed a false flag. The periodic-TTV check reports WASP-12 b with a period of 5,286
+orbits. That is the full data span, so the signal is the decay curve and not a periodic TTV.
 
 ## Simulation tests
 
@@ -210,7 +234,7 @@ ephemwatch/
     ├── synthetic.py   simulated sectors with known true values
     ├── catalog.py     planet catalogs (NASA Exoplanet Archive, CSV)
     └── published.py   published transit times
-tests/                 77 unit and integration tests
+tests/                 85 unit and integration tests
 validation/            simulation tests, real-data tests and the report
 docs/                  README figures and the script that makes them
 ```
@@ -220,7 +244,7 @@ docs/                  README figures and the script that makes them
 ```bash
 pip install -e ".[dev]"
 pre-commit install          # optional: run ruff and mypy at each commit
-pytest --cov                # 77 tests, ~95% coverage
+pytest --cov                # 85 tests, ~95% coverage
 ruff check . && ruff format --check . && mypy
 ```
 
@@ -233,14 +257,16 @@ Some rules for the code:
 - The store returns typed records, not raw database rows.
 - Comments, docstrings, messages and documentation use ASD-STE100 Simplified Technical English.
 
-CI runs lint, type checks and tests on Python 3.10, 3.11 and 3.12. For more information, see
+CI runs lint, type checks and tests on Python 3.10, 3.11 and 3.12. The `live-archives` workflow runs
+the live tests each week. For more information, see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Limitations
 
-- I did not run the live MAST connector ([`sources/mast.py`](ephemwatch/sources/mast.py)) against the
-  real archive yet. MAST was not reachable from my build environment. The tests cover all the code
-  after the connector.
+- One sector for the full catalog takes approximately 40 minutes on a GitHub runner. The first run of
+  the service must process 109 sectors. Because of this, each run must have a limit on its sectors
+  before the daily schedule can start.
+- In sector 109, ephemwatch rejected 286 of 604 transits. I did not examine the reasons yet.
 - The model uses circular orbits only. I tested 2-minute cadence data, but not full-frame-image
   cadences.
 - I calibrated the error model for published timings (errors × 2.5, with a 90 s floor) on
@@ -250,7 +276,9 @@ CI runs lint, type checks and tests on Python 3.10, 3.11 and 3.12. For more info
 
 ## Roadmap
 
-- [ ] Do a first live run against MAST, then start the daily schedule
+- [x] Run the connectors against the live archives
+- [ ] Limit the sectors in each run, then start the daily schedule
+- [ ] Ignore periodic-TTV signals with a period longer than half of the data span
 - [ ] Add full-frame-image cadences (200 s, 600 s and 1800 s)
 - [ ] Add eccentric orbits and joint TTV models
 - [ ] Make a public catalog page and an API

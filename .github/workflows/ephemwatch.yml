@@ -1,10 +1,10 @@
 # This is the automatic service. It finds new TESS sectors on MAST, refreshes the
 # ephemerides, and commits the public catalog and the review queue to the repository.
 #
-# At the moment, you can only start this workflow manually, because nobody ran the
-# live MAST connector (ephemwatch/sources/mast.py) against the real archive yet.
-# Start the workflow one time from the Actions tab. Examine the output. Then remove
-# the comment marks from the schedule to make the workflow automatic.
+# At the moment, you can only start this workflow manually. The live-archives workflow
+# shows that the connectors work, but one sector for the full catalog takes approximately
+# 40 minutes. The first run must process all sectors, and that is more than the 6-hour
+# limit of one job. Add a limit on the sectors for each run before you start the schedule.
 name: ephemwatch
 
 on:

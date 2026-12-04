@@ -1,0 +1,178 @@
+{
+ "1_archive": {
+  "ok": true,
+  "n_planets": 4736,
+  "n_with_tic": 4735,
+  "n_errors_assumed": 487,
+  "wasp12_found": true,
+  "wasp12_tic": 86396382,
+  "wasp12_period_diff_s": -0.044841600007572424,
+  "wasp12_t0_offset_min": 0.601833388209343,
+  "runtime_s": 1.3
+ },
+ "2_sectors": {
+  "ok": true,
+  "latest_sector": 109,
+  "n_sectors": 109,
+  "queries": [
+   109,
+   110,
+   111,
+   112,
+   113
+  ],
+  "runtime_s": 1.6
+ },
+ "3_targets": {
+  "ok": true,
+  "wasp12_reference_sectors": [
+   20,
+   43,
+   44,
+   45,
+   71,
+   72
+  ],
+  "wasp12_found_in": [
+   20,
+   43,
+   44,
+   45,
+   71,
+   72
+  ],
+  "wasp12_false_hits": [],
+  "sector20_targets_from_all_planets": 7,
+  "sector20_batch_query_s": 0.2,
+  "wasp12_in_batch": true,
+  "runtime_s": 2.7
+ },
+ "4_lightcurves": {
+  "ok": true,
+  "sectors": {
+   "20": {
+    "n_live": 16551,
+    "n_reference": 16552,
+    "frac_live_matched": 1.0,
+    "median_abs_dt_s": 0.00012069940567016602,
+    "flux_correlation": 0.9984484918214809,
+    "rel_err_live": 0.001980205082684865,
+    "rel_err_reference": 0.004084846818660679
+   },
+   "43": {
+    "n_live": 15577,
+    "n_reference": 15577,
+    "frac_live_matched": 1.0,
+    "median_abs_dt_s": 0.0,
+    "flux_correlation": 1.0,
+    "rel_err_live": 0.001958291091959649,
+    "rel_err_reference": 0.001958291091959649
+   }
+  },
+  "n_live_transits": 42,
+  "n_reference_transits": 42,
+  "transit_diff_median_abs_s": 0.43457821011543274,
+  "transit_diff_max_abs_s": 8.76760482788086,
+  "runtime_s": 7.9
+ },
+ "5_full_poll": {
+  "ok": true,
+  "sectors_polled": 109,
+  "sectors_with_wasp12": [
+   20,
+   43,
+   44,
+   45,
+   71,
+   72
+  ],
+  "transits_by_sector": {
+   "20": {
+    "measured": 22,
+    "accepted": 21
+   },
+   "43": {
+    "measured": 20,
+    "accepted": 20
+   },
+   "44": {
+    "measured": 20,
+    "accepted": 20
+   },
+   "45": {
+    "measured": 21,
+    "accepted": 21
+   },
+   "71": {
+    "measured": 19,
+    "accepted": 19
+   },
+   "72": {
+    "measured": 20,
+    "accepted": 18
+   }
+  },
+  "errors_in_reports": 0,
+  "matched_iw": 40,
+  "iw_tess_transits": 40,
+  "diff_iw_median_abs_s": 9.978199750185013,
+  "status": "held",
+  "flags": [
+   {
+    "code": "excess_scatter",
+    "severity": "info",
+    "message": "the timing scatter is larger than the quoted errors. The fit adds 68 s of jitter (1.3x the median error) in quadrature"
+   },
+   {
+    "code": "period_change",
+    "severity": "review",
+    "message": "the quadratic ephemeris is better (dBIC=242.1). dP/dt = -35.1 +/- 1.7 ms/yr (20.3 sigma)"
+   },
+   {
+    "code": "periodic_ttv",
+    "severity": "review",
+    "message": "periodic timing signal: period 5286.0 epochs, amplitude 146 s, FAP 2.7e-59"
+   },
+   {
+    "code": "previous_jump",
+    "severity": "block",
+    "message": "at epoch 3646, the new ephemeris is -3.4 min (11.6 sigma) different from previous"
+   }
+  ],
+  "n_used": 226,
+  "span_years": 15.795319781803784,
+  "dpdt_ms_per_yr": -35.12236754763643,
+  "dpdt_err_ms_per_yr": 1.732363107073856,
+  "published_versions": 1,
+  "runtime_s": 34.8
+ },
+ "6_catalog_sector": {
+  "ok": true,
+  "sector": 109,
+  "catalog_planets": 4736,
+  "report": {
+   "sector": 109,
+   "planets": 72,
+   "published": 49,
+   "held": 0,
+   "errors": 0,
+   "transits_accepted": 318,
+   "transits_rejected": 286
+  },
+  "poll_runtime_s": 2484.6,
+  "s_per_planet": 34.51,
+  "statuses": {
+   "published": 49
+  },
+  "flag_counts": {
+   "excess_scatter": 9,
+   "catalog_inconsistent": 2
+  },
+  "runtime_s": 2486.0
+ },
+ "run": {
+  "date": "2026-12-04",
+  "workflow": "live-archives",
+  "run_id": 47396499289
+ }
+}

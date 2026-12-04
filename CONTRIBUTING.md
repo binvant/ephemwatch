@@ -23,6 +23,9 @@ pytest --cov
 
 CI runs the same checks on Python 3.10, 3.11 and 3.12.
 
+If a change affects a connector in `ephemwatch/sources/`, start the `live-archives` workflow from the
+Actions tab. Examine the results before you merge the change.
+
 ## Rules for changes
 
 - If a change affects measured times, error bars, gates or flags, add a test.

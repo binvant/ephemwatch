@@ -1,0 +1,55 @@
+# Live tests against MAST and the NASA Exoplanet Archive (validation/run_live.py).
+# The GitHub runners have open network access, so these tests can reach the archives.
+# The weekly run finds changes in the archives before they stop the service.
+name: live-archives
+
+on:
+  workflow_dispatch:
+    inputs:
+      catalog_sector:
+        description: "Optional: run check 6 (full catalog, approximately 40 min) on this sector, or on 'latest'"
+        required: false
+        default: ""
+  schedule:
+    - cron: "23 14 * * 1"  # each Monday, 14:23 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # actions/checkout does not support SHA-256 repositories yet, so check out manually.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e ".[mast,validation]"
+      - name: Get the reference data of Ivshina & Winn (2022)
+        run: git clone -q --depth 1 https://github.com/transit-timing/tt /tmp/tt
+      - name: Run the live tests
+        env:
+          CATALOG_SECTOR: ${{ inputs.catalog_sector }}
+        run: |
+          args=()
+          if [ -n "$CATALOG_SECTOR" ]; then args+=(--catalog-sector "$CATALOG_SECTOR"); fi
+          python -I validation/run_live.py --tt /tmp/tt --out live_results.json "${args[@]}"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-results
+          path: live_results.json
+          if-no-files-found: ignore

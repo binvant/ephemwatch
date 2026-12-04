@@ -451,8 +451,8 @@ The pipeline reports decay only above 5&sigma;. For a weak signal, the pipeline 
 
 <h2>6. Limitations</h2>
 <ul>
-<li>Nobody ran the live MAST connector (<code>sources/mast.py</code>) yet, because MAST was not reachable from the build environment.
-The tests examine all code after the connector through the same interfaces (local FITS, simulation).</li>
+<li>This report uses offline data only. The live tests (<code>validation/run_live.py</code>) examine the connectors for MAST and
+the NASA Exoplanet Archive. The results are in <code>validation/report/live.json</code>.</li>
 <li>Only two raw TESS sectors (WASP-12 b) were available. The other real-data tests start from published transit times.</li>
 <li>The error model for published timings comes from approximately 100 planets. Calibrate it again when more data are available.</li>
 <li>The model uses circular orbits only. The tests do not cover eccentric planets and FFI cadences (200, 600 and 1800 s) yet.</li>
