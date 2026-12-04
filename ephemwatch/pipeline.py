@@ -252,7 +252,9 @@ class Pipeline:
         ecfg = self.cfg.ephemeris
         flags = check_clipping(fit, ecfg) + check_scatter(fit, ecfg)
         pc_flags, quad = check_period_change(fit, ecfg, prior)
-        flags += pc_flags + check_periodic_ttv(fit, ecfg) + check_source_offsets(fit, groups, ecfg)
+        # If the period changes, search for periodic TTVs in the residuals of the quadratic model.
+        ttv_fit = quad if pc_flags and quad is not None else fit
+        flags += pc_flags + check_periodic_ttv(ttv_fit, ecfg) + check_source_offsets(fit, groups, ecfg)
         if previous is not None:
             flags += check_jump(
                 fit,

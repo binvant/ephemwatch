@@ -114,7 +114,11 @@ def check_period_change(
 
 
 def check_periodic_ttv(fit: EphemerisFit, cfg: EphemerisConfig) -> list[Flag]:
-    """Find a periodic signal in the O-C residuals with a Lomb-Scargle periodogram."""
+    """Find a periodic signal in the O-C residuals with a Lomb-Scargle periodogram.
+
+    The search uses only periods that show ``cfg.ttv_min_cycles`` cycles or more in
+    the data span. A longer period looks the same as a trend.
+    """
     u = fit.used
     if u.sum() < cfg.ttv_min_points:
         return []
@@ -123,9 +127,16 @@ def check_periodic_ttv(fit: EphemerisFit, cfg: EphemerisConfig) -> list[Flag]:
     if span < 10:
         return []
     ls = LombScargle(n, fit.residuals[u], np.sqrt(fit.errs[u] ** 2 + fit.jitter**2))
-    freq = np.linspace(1.0 / span, 0.5, int(min(20000, 20 * span)))
-    power = ls.power(freq)
-    i = int(np.argmax(power))
+    f_min = cfg.ttv_min_cycles / span
+    if f_min >= 0.5:
+        return []
+    # Integer epochs give no information at 0.5 cycles per epoch (the power is NaN there).
+    freq = np.linspace(f_min, 0.5, int(min(20000, 20 * span)), endpoint=False)
+    with np.errstate(divide="ignore", invalid="ignore"):  # sparse data can give NaN power
+        power = ls.power(freq)
+    if not np.isfinite(power).any():
+        return []
+    i = int(np.nanargmax(power))
     fap = float(
         ls.false_alarm_probability(
             power[i], minimum_frequency=freq[0], maximum_frequency=freq[-1], method="baluev"

@@ -1,7 +1,7 @@
 {
  "simulation": {
   "n_planets": 400,
-  "wall_s": 184.6802577972412,
+  "wall_s": 184.22251892089844,
   "by_category": {
    "clean_catalog_only": {
     "planets": 80,
@@ -67,7 +67,6 @@
      "excess_scatter": 0.8,
      "period_change": 0.56,
      "source_offset": 0.24,
-     "periodic_ttv": 0.34,
      "previous_jump": 0.2
     },
     "errors": 0
@@ -99,7 +98,7 @@
     "transits": 1674,
     "accepted": 1608,
     "accept_rate": 0.9605734767025089,
-    "pull_std": 1.0698289662411467,
+    "pull_std": 1.0698289662411464,
     "pull_robust_std": 1.0231060482118026,
     "frac_pull_gt3": 0.00808457711442786,
     "frac_pull_gt5": 0.0,
@@ -134,9 +133,9 @@
     "flag_rates": {
      "excess_scatter": 0.98,
      "period_change": 0.58,
-     "periodic_ttv": 0.76,
-     "previous_jump": 0.3,
+     "periodic_ttv": 0.7,
      "source_offset": 0.34,
+     "previous_jump": 0.3,
      "outliers_clipped": 0.06
     },
     "errors": 0
@@ -191,13 +190,13 @@
     "amplitude_min": "2-4",
     "n": 15,
     "any_review": 0.7333333333333333,
-    "periodic_ttv_flag": 0.7333333333333333
+    "periodic_ttv_flag": 0.6666666666666666
    },
    {
     "amplitude_min": "4-7",
     "n": 16,
     "any_review": 0.875,
-    "periodic_ttv_flag": 0.8125
+    "periodic_ttv_flag": 0.6875
    },
    {
     "amplitude_min": "7-11",
@@ -228,17 +227,12 @@
    {
     "code": "period_change",
     "severity": "review",
-    "message": "quadratic ephemeris preferred (dBIC=92.5); dP/dt = -34.7 +/- 3.5 ms/yr (9.9 sigma)"
-   },
-   {
-    "code": "periodic_ttv",
-    "severity": "review",
-    "message": "periodic timing signal: period 4565.0 epochs, amplitude 113 s, FAP 5.1e-27"
+    "message": "the quadratic ephemeris is better (dBIC=92.5). dP/dt = -34.7 +/- 3.5 ms/yr (9.9 sigma)"
    },
    {
     "code": "previous_jump",
     "severity": "block",
-    "message": "new ephemeris differs from previous by -1.3 min (5.7 sigma) at epoch 2925"
+    "message": "at epoch 2925, the new ephemeris is -1.3 min (5.7 sigma) different from previous"
    }
   ],
   "database": {
@@ -255,9 +249,9 @@
    },
    "flag_counts": {
     "excess_scatter:info": 24,
-    "insufficient_data:block": 7,
     "cycle_count_ambiguous:block": 3,
-    "periodic_ttv:review": 2,
+    "insufficient_data:block": 7,
+    "periodic_ttv:review": 1,
     "cycle_count_ambiguous:review": 1,
     "period_change:review": 2,
     "outliers_clipped:info": 3,
@@ -281,8 +275,8 @@
       "insufficient_data (block)"
      ],
      "messages": [
-      "11 transit time(s) could not be assigned an unambiguous epoch",
-      "not enough usable, unambiguously numbered transit times for a fit"
+      "the pipeline cannot give 11 transit time(s) a clear epoch number",
+      "there are not enough usable transit times with clear epoch numbers for a fit"
      ]
     },
     {
@@ -292,8 +286,8 @@
       "insufficient_data (block)"
      ],
      "messages": [
-      "16 transit time(s) could not be assigned an unambiguous epoch",
-      "not enough usable, unambiguously numbered transit times for a fit"
+      "the pipeline cannot give 16 transit time(s) a clear epoch number",
+      "there are not enough usable transit times with clear epoch numbers for a fit"
      ]
     },
     {
@@ -302,7 +296,7 @@
       "periodic_ttv (review)"
      ],
      "messages": [
-      "periodic timing signal: period 78.6 epochs, amplitude 63 s, FAP 1.1e-10"
+      "periodic timing signal: period 78.5 epochs, amplitude 63 s, FAP 1.1e-10"
      ]
     },
     {
@@ -311,18 +305,16 @@
       "cycle_count_ambiguous (review)"
      ],
      "messages": [
-      "1 transit time(s) could not be assigned an unambiguous epoch and were excluded"
+      "the pipeline cannot give 1 transit time(s) a clear epoch number. The fit does not use them"
      ]
     },
     {
      "planet": "WASP-012",
      "flags": [
-      "period_change (review)",
-      "periodic_ttv (review)"
+      "period_change (review)"
      ],
      "messages": [
-      "quadratic ephemeris preferred (dBIC=96.4); dP/dt = -35.2 +/- 3.5 ms/yr (10.1 sigma)",
-      "periodic timing signal: period 4565.0 epochs, amplitude 115 s, FAP 4.2e-28"
+      "the quadratic ephemeris is better (dBIC=96.4). dP/dt = -35.2 +/- 3.5 ms/yr (10.1 sigma)"
      ]
     },
     {
@@ -332,7 +324,7 @@
       "source_offset (review)"
      ],
      "messages": [
-      "timing scatter exceeds quoted errors; jitter 166 s (4.8x median error) added in quadrature",
+      "the timing scatter is larger than the quoted errors. The fit adds 166 s of jitter (4.8x the median error) in quadrature",
       "source '2020MNRAS.491.2760G' is offset by -413 +/- 64 s"
      ]
     },
@@ -343,8 +335,8 @@
       "insufficient_data (block)"
      ],
      "messages": [
-      "5 transit time(s) could not be assigned an unambiguous epoch",
-      "not enough usable, unambiguously numbered transit times for a fit"
+      "the pipeline cannot give 5 transit time(s) a clear epoch number",
+      "there are not enough usable transit times with clear epoch numbers for a fit"
      ]
     },
     {
@@ -353,7 +345,7 @@
       "excess_scatter (review)"
      ],
      "messages": [
-      "timing scatter exceeds quoted errors; jitter 710 s (3.5x median error) added in quadrature"
+      "the timing scatter is larger than the quoted errors. The fit adds 710 s of jitter (3.5x the median error) in quadrature"
      ]
     },
     {
@@ -363,8 +355,8 @@
       "period_change (review)"
      ],
      "messages": [
-      "timing scatter exceeds quoted errors; jitter 1480 s (13.6x median error) added in quadrature",
-      "quadratic ephemeris preferred (dBIC=53.6); dP/dt = -15590.5 +/- 594.9 ms/yr (26.2 sigma)"
+      "the timing scatter is larger than the quoted errors. The fit adds 1480 s of jitter (13.6x the median error) in quadrature",
+      "the quadratic ephemeris is better (dBIC=53.6). dP/dt = -15590.5 +/- 594.9 ms/yr (26.2 sigma)"
      ]
     },
     {
@@ -373,7 +365,7 @@
       "insufficient_data (block)"
      ],
      "messages": [
-      "not enough usable, unambiguously numbered transit times for a fit"
+      "there are not enough usable transit times with clear epoch numbers for a fit"
      ]
     },
     {
@@ -382,7 +374,7 @@
       "insufficient_data (block)"
      ],
      "messages": [
-      "not enough usable, unambiguously numbered transit times for a fit"
+      "there are not enough usable transit times with clear epoch numbers for a fit"
      ]
     },
     {
@@ -391,7 +383,7 @@
       "insufficient_data (block)"
      ],
      "messages": [
-      "not enough usable, unambiguously numbered transit times for a fit"
+      "there are not enough usable transit times with clear epoch numbers for a fit"
      ]
     },
     {
@@ -400,7 +392,7 @@
       "insufficient_data (block)"
      ],
      "messages": [
-      "not enough usable, unambiguously numbered transit times for a fit"
+      "there are not enough usable transit times with clear epoch numbers for a fit"
      ]
     }
    ]

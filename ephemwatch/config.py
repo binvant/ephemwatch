@@ -54,6 +54,9 @@ class EphemerisConfig:
     # Periodic TTVs: the limit for the Lomb-Scargle false-alarm probability.
     ttv_max_fap: float = 1e-4
     ttv_min_points: int = 20
+    # A periodic TTV must show this number of cycles in the data span. A longer period
+    # looks the same as a trend, for example the curve of orbital decay.
+    ttv_min_cycles: float = 2.0
     # Offset of one data source relative to all other sources.
     source_offset_min_sigma: float = 5.0
     source_offset_min_seconds: float = 20.0
