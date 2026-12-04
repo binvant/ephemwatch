@@ -1,6 +1,12 @@
-"""SQLite state: planets, every timing ever measured (with provenance and the
-reasons it was accepted or rejected), versioned ephemerides, processed
-sectors (for idempotency) and the human review queue.
+"""SQLite state.
+
+The store keeps:
+
+* the planets
+* each measured timing, with its provenance and the reason for acceptance or rejection
+* the versioned ephemerides
+* the processed sectors (for idempotency)
+* the review queue for a person
 
 The store returns typed records, never raw database rows.
 """
@@ -111,7 +117,7 @@ class EphemerisRecord:
     created_at: str
 
     def as_prior(self) -> Prior:
-        """This ephemeris expressed at epoch 0 (catalog numbering)."""
+        """Return this ephemeris at epoch 0 (catalog numbers)."""
         return Prior.from_reference(self.t0, self.period, self.cov, self.n_ref)
 
     @property
@@ -187,7 +193,7 @@ def _timing(r: sqlite3.Row) -> TransitMeasurement:
 
 # --------------------------------------------------------------------------- #
 class Store:
-    """Persistent state. Use as a context manager to close the connection."""
+    """Persistent state. Use it as a context manager to close the connection."""
 
     def __init__(self, path: str = ":memory:"):
         self.db = sqlite3.connect(path)
@@ -260,7 +266,7 @@ class Store:
     def replace_sector_timings(
         self, planet: str, source: str, sector: int, rows: list[TransitMeasurement]
     ) -> None:
-        """Idempotent: re-processing a sector replaces its previous results."""
+        """Idempotent: if you process a sector again, the new results replace the old results."""
         with self.db:
             self.db.execute(
                 "DELETE FROM timings WHERE planet=? AND source=? AND sector=?", (planet, source, sector)
@@ -323,7 +329,7 @@ class Store:
         return [_ephemeris_record(r) for r in rows]
 
     def latest_published(self) -> list[EphemerisRecord]:
-        """The live (latest published) version of every planet."""
+        """Return the live (latest published) version of each planet."""
         rows = self.db.execute(
             "SELECT e.* FROM ephemerides e JOIN (SELECT planet, MAX(version) v FROM ephemerides "
             "WHERE status=? GROUP BY planet) m ON e.planet=m.planet AND e.version=m.v ORDER BY e.planet",
@@ -335,7 +341,7 @@ class Store:
         rows = self.db.execute("SELECT * FROM ephemerides ORDER BY id DESC LIMIT ?", (limit,))
         return [_ephemeris_record(r) for r in rows]
 
-    # ----------------------------------------------------------- processing
+    # ----------------------------------------------------- processed sectors
     def is_processed(self, sector: int, source: str) -> bool:
         r = self.db.execute(
             "SELECT 1 FROM processed WHERE sector=? AND source=? AND pipeline_version=? AND status='done'",
@@ -359,7 +365,7 @@ class Store:
 
     # ---------------------------------------------------------------- review
     def enqueue(self, planet: str, flags: list[Flag], ephemeris_id: int | None) -> None:
-        """Queue every REVIEW/BLOCK flag for a human."""
+        """Add each REVIEW or BLOCK flag to the review queue for a person."""
         with self.db:
             for f in flags:
                 if f.needs_human:

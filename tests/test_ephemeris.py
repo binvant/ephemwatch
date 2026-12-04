@@ -38,8 +38,8 @@ def test_jitter_only_when_needed():
 
 
 def test_assign_epochs_progressive_anchor():
-    # Stale prior (period error 30 s) cannot anchor epoch 3000 directly
-    # (sigma = 25 h), but it can once the first cluster tightens the period.
+    # An old prior (period error 30 s) cannot assign epoch 3000 directly (sigma = 25 h).
+    # After the first cluster decreases the period error, it can.
     n_true = np.r_[0:15, 200:215, 3000:3015]
     _, t, e = _data(n_true, seed=3)
     cov = np.diag([(60 / 86400) ** 2, (30 / 86400) ** 2])
@@ -69,7 +69,7 @@ def test_period_change_detected_and_not_on_clean():
     rng = np.random.default_rng(6)
     e = np.full(n.size, 30 / 86400)
     clean = T0 + n * P + rng.normal(0, e)
-    decay = clean - 0.5 * 2e-9 * n * n  # ~7 min curvature at the end
+    decay = clean - 0.5 * 2e-9 * n * n  # approximately 7 min of curvature at the end
     f_clean = robust_linear_fit(n, clean, e)
     f_decay = robust_linear_fit(n, decay, e)
     assert check_period_change(f_clean, cfg, None)[0] == []
@@ -86,7 +86,7 @@ def test_source_offset_utc_mixup():
     t = T0 + n * P + rng.normal(0, e)
     src = np.array(["a"] * 12 + ["b"] * 12 + ["tess"] * 24)
     t_bad = t.copy()
-    t_bad[src == "b"] -= 69.184 / 86400  # UTC values labelled TDB
+    t_bad[src == "b"] -= 69.184 / 86400  # UTC values with a TDB label
     f = robust_linear_fit(n, t_bad, e)
     flags = check_source_offsets(f, src, cfg)
     assert any(fl.code == "source_offset" and "UTC" in fl.message for fl in flags)
@@ -116,7 +116,7 @@ def test_quadratic_dpdt_units():
     q = fit_model(n, t, np.full(n.size, 1 / 86400), 2, fit_jitter=False)
     rate, _ = q.dpdt_ms_per_yr()
     expected = dpdn / P * 365.25 * 86400e3
-    assert abs(rate - expected) < 1e-3  # ms/yr; far below any real measurement error
+    assert abs(rate - expected) < 1e-3  # ms/yr. This is much smaller than any real measurement error.
 
 
 def test_fit_model_needs_enough_points():

@@ -1,12 +1,12 @@
-"""Checks that decide whether an update can be published hands-off.
+"""Checks that decide if the pipeline can publish an update automatically.
 
 Each check takes a fitted ephemeris and returns a list of :class:`Flag`.
-Severity policy (see :class:`ephemwatch.models.Severity`):
+The severity policy (see :class:`ephemwatch.models.Severity`):
 
-* BLOCK  : do not publish; keep the previous version; send to review.
-* REVIEW : publish the linear ephemeris (still the best short-term
-           predictor) but put the planet in the review queue.
-* INFO   : recorded in the changelog only.
+* BLOCK: do not publish. Keep the previous version and send the planet to review.
+* REVIEW: publish the linear ephemeris, because it is still the best short-term
+  prediction. Put the planet in the review queue.
+* INFO: record the flag in the changelog only.
 """
 
 from __future__ import annotations
@@ -20,24 +20,28 @@ from .models import Flag, FlagCode, Severity
 from .units import MINUTES_PER_DAY, SECONDS_PER_DAY
 
 _MIN_POINTS_PERIOD_CHANGE = 8
-_UTC_MIXUP_RANGE_S = (55.0, 80.0)  # TT-UTC has been 64-69 s since 1999
+_UTC_MIXUP_RANGE_S = (55.0, 80.0)  # TT-UTC is 64 to 69 s for all dates after 1999
 
 
 def check_epoch_assignment(epochs: np.ndarray) -> list[Flag]:
-    """A few unnumberable points (e.g. one bad literature time) are excluded
-    and reviewed; if many are affected the cycle count itself is in doubt."""
+    """Flag transit times that have no epoch number.
+
+    Sometimes only a few points have no epoch number, for example one bad published
+    time. Then the fit does not use them, and the planet goes to review. If many
+    points have no epoch number, the cycle count itself is not certain.
+    """
     n_bad = int(np.sum(~np.isfinite(epochs)))
     if n_bad == 0:
         return []
     n_ok = int(np.sum(np.isfinite(epochs)))
     minor = n_ok >= 10 and n_bad <= 0.05 * epochs.size
     sev = Severity.REVIEW if minor else Severity.BLOCK
-    msg = f"{n_bad} transit time(s) could not be assigned an unambiguous epoch"
+    msg = f"the pipeline cannot give {n_bad} transit time(s) a clear epoch number"
     return [
         Flag(
             FlagCode.CYCLE_COUNT_AMBIGUOUS,
             sev,
-            msg + (" and were excluded" if minor else ""),
+            msg + (". The fit does not use them" if minor else ""),
             {"n_unassigned": n_bad, "n_assigned": n_ok},
         )
     ]
@@ -54,7 +58,7 @@ def check_clipping(fit: EphemerisFit, cfg: EphemerisConfig) -> list[Flag]:
         Flag(
             FlagCode.OUTLIERS_CLIPPED,
             sev,
-            f"{n_clip} timing outlier(s) excluded ({frac:.0%})",
+            f"the fit does not use {n_clip} timing outlier(s) ({frac:.0%})",
             {"n_clipped": n_clip, "fraction": frac},
         )
     ]
@@ -70,8 +74,8 @@ def check_scatter(fit: EphemerisFit, cfg: EphemerisConfig) -> list[Flag]:
         Flag(
             FlagCode.EXCESS_SCATTER,
             sev,
-            f"timing scatter exceeds quoted errors; jitter {jitter_s:.0f} s "
-            f"({ratio:.1f}x median error) added in quadrature",
+            f"the timing scatter is larger than the quoted errors. The fit adds {jitter_s:.0f} s of jitter "
+            f"({ratio:.1f}x the median error) in quadrature",
             {"jitter_s": jitter_s, "ratio": ratio},
         )
     ]
@@ -80,8 +84,11 @@ def check_scatter(fit: EphemerisFit, cfg: EphemerisConfig) -> list[Flag]:
 def check_period_change(
     lin: EphemerisFit, cfg: EphemerisConfig, prior: Prior | None
 ) -> tuple[list[Flag], EphemerisFit | None]:
-    """Compare linear vs quadratic ephemeris (orbital decay / apsidal precession).
-    Returns the flags and the quadratic fit (None if it could not be made)."""
+    """Compare the linear and the quadratic ephemeris.
+
+    A quadratic ephemeris shows orbital decay or apsidal precession. Return the
+    flags and the quadratic fit. The fit is None if the quadratic model fails.
+    """
     if lin.n_used < _MIN_POINTS_PERIOD_CHANGE:
         return [], None
     try:
@@ -99,7 +106,7 @@ def check_period_change(
             "significance_sigma": float(sig),
         }
         msg = (
-            f"quadratic ephemeris preferred (dBIC={dbic:.1f}); dP/dt = {rate:.1f} +/- "
+            f"the quadratic ephemeris is better (dBIC={dbic:.1f}). dP/dt = {rate:.1f} +/- "
             f"{rate_err:.1f} ms/yr ({sig:.1f} sigma)"
         )
         return [Flag(FlagCode.PERIOD_CHANGE, Severity.REVIEW, msg, ev)], quad
@@ -107,7 +114,7 @@ def check_period_change(
 
 
 def check_periodic_ttv(fit: EphemerisFit, cfg: EphemerisConfig) -> list[Flag]:
-    """Lomb-Scargle search of the O-C residuals for a periodic signal."""
+    """Find a periodic signal in the O-C residuals with a Lomb-Scargle periodogram."""
     u = fit.used
     if u.sum() < cfg.ttv_min_points:
         return []
@@ -139,9 +146,11 @@ def check_periodic_ttv(fit: EphemerisFit, cfg: EphemerisConfig) -> list[Flag]:
 
 
 def _group_offset(fit: EphemerisFit, members: np.ndarray, ref: EphemerisFit) -> tuple[float, float]:
-    """GLS mean offset (days) of ``members`` relative to ``ref``. The reference's
-    extrapolation error is shared by all members, so it enters as a full
-    covariance rather than as independent per-point errors."""
+    """Return the GLS mean offset (days) of ``members`` relative to ``ref``.
+
+    All members have the same extrapolation error from the reference, so the
+    calculation uses a full covariance matrix, not independent errors for each point.
+    """
     s2 = fit.errs**2 + fit.jitter**2
     tp, _ = ref.predict(fit.epochs[members])
     dt = fit.times[members] - tp
@@ -154,8 +163,10 @@ def _group_offset(fit: EphemerisFit, members: np.ndarray, ref: EphemerisFit) -> 
 
 
 def check_source_offsets(fit: EphemerisFit, sources: np.ndarray, cfg: EphemerisConfig) -> list[Flag]:
-    """Is one data source systematically early/late relative to the others?
-    A ~65 s offset is the classic signature of a UTC vs TDB/TT mix-up."""
+    """Find data sources that are always early or always late relative to the others.
+
+    An offset of approximately 65 s is the usual sign of a UTC and TDB/TT mix-up.
+    """
     flags: list[Flag] = []
     u = fit.used
     groups = np.unique(sources[u])
@@ -173,7 +184,7 @@ def check_source_offsets(fit: EphemerisFit, sources: np.ndarray, cfg: EphemerisC
         mu_s, err_s = mu * SECONDS_PER_DAY, err * SECONDS_PER_DAY
         if abs(mu) / err > cfg.source_offset_min_sigma and abs(mu_s) > cfg.source_offset_min_seconds:
             lo, hi = _UTC_MIXUP_RANGE_S
-            hint = " (size matches a UTC vs TDB/TT mix-up)" if lo < abs(mu_s) < hi else ""
+            hint = " (this size agrees with a UTC and TDB/TT mix-up)" if lo < abs(mu_s) < hi else ""
             flags.append(
                 Flag(
                     FlagCode.SOURCE_OFFSET,
@@ -194,7 +205,7 @@ def check_jump(
     reference_name: str,
     cfg: EphemerisConfig,
 ) -> list[Flag]:
-    """Compare a new ephemeris with a reference one at the latest data epoch."""
+    """Compare a new ephemeris with a reference ephemeris at the latest data epoch."""
     n_last = float(np.nanmax(new.epochs[new.used]))
     t_new, s_new = new.predict(n_last)
     t_old, s_old = reference.predict(n_last)
@@ -206,8 +217,8 @@ def check_jump(
         Flag(
             code,
             severity,
-            f"new ephemeris differs from {reference_name} by {delta_min:.1f} min "
-            f"({z:.1f} sigma) at epoch {int(n_last)}",
+            f"at epoch {int(n_last)}, the new ephemeris is {delta_min:.1f} min "
+            f"({z:.1f} sigma) different from {reference_name}",
             {"delta_min": delta_min, "sigma": float(z)},
         )
     ]

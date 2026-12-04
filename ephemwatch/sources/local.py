@@ -1,5 +1,8 @@
-"""Light curves from local FITS files (SPOC light-curve files or the simplified
-TIME/FLUX/FLUX_ERR/QUALITY tables used by the transit-timing project)."""
+"""Light curves from local FITS files.
+
+The files are SPOC light-curve files or the simplified TIME/FLUX/FLUX_ERR/QUALITY
+tables of the transit-timing project.
+"""
 
 from __future__ import annotations
 

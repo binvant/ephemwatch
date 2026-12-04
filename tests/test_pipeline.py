@@ -21,11 +21,11 @@ def test_end_to_end_and_idempotent(make_sim):
     assert all(r.errors == 0 for r in reports)
     n_timings = len(sim.store.timings("SIM", accepted_only=False))
     assert pipe.poll() == []  # nothing new
-    pipe.process_sector(32)  # forced re-run replaces, never duplicates
+    pipe.process_sector(32)  # a forced second run replaces the results and does not add duplicates
     assert len(sim.store.timings("SIM", accepted_only=False)) == n_timings
     rec = sim.store.latest_ephemeris("SIM")
     assert rec is not None
-    # published prediction ~2 years ahead agrees with the truth within 4 sigma
+    # the published prediction for 2 years later agrees with the truth to 4 sigma
     tp, sp = rec.as_prior().predict(900)
     assert abs(tp - sim.truth.tc(900)) < 4 * sp
 
@@ -43,14 +43,14 @@ def test_failure_isolated_to_one_planet(make_sim):
 
     class Broken(SyntheticSource):
         def get_lightcurve(self, planet, sector):
-            raise RuntimeError("archive hiccup")
+            raise RuntimeError("temporary archive fault")
 
     rep = Pipeline(sim.store, Broken([sim.truth])).process_sector(5)
     assert rep.errors == 1
     items = sim.store.review_items()
     assert items
     assert items[0].code == FlagCode.PIPELINE_ERROR
-    assert "archive hiccup" in items[0].message
+    assert "temporary archive fault" in items[0].message
 
 
 def test_publish_outputs(make_sim, tmp_path):

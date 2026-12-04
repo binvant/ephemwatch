@@ -1,12 +1,12 @@
-"""Ephemeris fitting: epoch assignment, linear / quadratic models, ML jitter,
-robust clipping, optional Gaussian prior from a catalog ephemeris.
+"""Ephemeris fits: epoch assignment, linear and quadratic models, ML jitter,
+outlier removal and an optional Gaussian prior from a catalog ephemeris.
 
 Conventions
 -----------
-Epochs are integers counted from the *catalog* reference transit (epoch 0).
-Each fit is re-centred on a reference epoch ``n_ref`` near the weighted mean of
-the data so that T0 and P are nearly uncorrelated; the published T0 is the
-predicted mid-time *at* ``n_ref``.
+Epochs are integers. Epoch 0 is the reference transit of the *catalog*.
+Each fit moves its reference epoch ``n_ref`` near the weighted mean of the data,
+so that T0 and P are almost uncorrelated. The published T0 is the predicted
+mid-time *at* ``n_ref``.
 """
 
 from __future__ import annotations
@@ -21,12 +21,12 @@ from scipy.stats import chi2 as chi2_dist
 from .units import DAYS_PER_YEAR, SECONDS_PER_DAY
 
 _ROBUST_SIGMA = 1.4826
-_JITTER_PVALUE = 0.05  # fit extra scatter only if chi^2 is this unlikely
+_JITTER_PVALUE = 0.05  # fit extra scatter only if the probability of chi^2 is less than this
 
 
 @dataclass
 class Prior:
-    """Gaussian (T0, P) at epoch 0, e.g. a catalog or a previously published ephemeris."""
+    """Gaussian (T0, P) at epoch 0, for example from a catalog or from an earlier published ephemeris."""
 
     t0: float
     period: float
@@ -45,7 +45,7 @@ class Prior:
         return cls(t0=t0_ref - n_ref * period, period=period, cov=G @ np.asarray(cov_ref)[:2, :2] @ G.T)
 
     def predict(self, n: ArrayLike) -> tuple[np.ndarray, np.ndarray]:
-        """Predicted mid-time(s) and 1-sigma uncertainty at epoch(s) n."""
+        """Return the predicted mid-time(s) and the 1-sigma uncertainty at epoch(s) n."""
         n = np.asarray(n, float)
         t = self.t0 + n * self.period
         var = self.cov[0, 0] + 2 * n * self.cov[0, 1] + n * n * self.cov[1, 1]
@@ -66,11 +66,11 @@ class EphemerisFit:
     bic: float
     n_used: int
     used_prior: bool
-    epochs: np.ndarray  # all points (absolute epochs, nan if unassigned)
+    epochs: np.ndarray  # all points (absolute epochs, nan if a point has no epoch)
     times: np.ndarray
     errs: np.ndarray
-    used: np.ndarray  # bool mask of points used
-    residuals: np.ndarray  # O - C for all assigned points (days)
+    used: np.ndarray  # bool mask of the points that the fit uses
+    residuals: np.ndarray  # O - C for all points with an epoch (days)
 
     def predict(self, n: ArrayLike) -> tuple[np.ndarray, np.ndarray]:
         n = np.asarray(n, float)
@@ -85,7 +85,7 @@ class EphemerisFit:
         return t, np.sqrt(np.maximum(var, 0))
 
     def as_prior(self) -> Prior:
-        """The linear part of this fit, expressed at epoch 0."""
+        """Return the linear part of this fit at epoch 0."""
         return Prior.from_reference(self.t0, self.period, self.cov, self.n_ref)
 
     @property
@@ -97,7 +97,7 @@ class EphemerisFit:
         return float(np.sqrt(self.cov[1, 1]))
 
     def dpdt_ms_per_yr(self) -> tuple[float, float]:
-        """Period derivative (and error) in ms/yr; zero for a linear model."""
+        """Return the period derivative and its error in ms/yr. Both are zero for a linear model."""
         if self.model != "quadratic":
             return 0.0, 0.0
         k = DAYS_PER_YEAR * SECONDS_PER_DAY * 1e3 / self.period
@@ -119,7 +119,7 @@ def _design(d: np.ndarray, degree: int) -> np.ndarray:
 
 
 def _prior_terms(prior: Prior | None, n_ref: int, k: int) -> tuple[np.ndarray | None, np.ndarray | None]:
-    """Prior precision/mean expressed in the re-centred parameters."""
+    """Return the prior precision and mean for the parameters relative to ``n_ref``."""
     if prior is None:
         return None, None
     M = np.array([[1.0, n_ref], [0.0, 1.0]])
@@ -142,7 +142,10 @@ def _solve(
     prior_P: np.ndarray | None = None,
     prior_m: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
-    """Weighted least squares (+ Gaussian prior). Returns theta, cov, resid, chi2, lnL."""
+    """Solve weighted least squares with an optional Gaussian prior.
+
+    Return theta, cov, resid, chi2 and lnL.
+    """
     A = _design(d, degree)
     w = 1.0 / (s * s + jitter * jitter)
     F = A.T @ (A * w[:, None])
@@ -170,7 +173,10 @@ def _ml_jitter(
     prior_P: np.ndarray | None,
     prior_m: np.ndarray | None,
 ) -> float:
-    """Maximum-likelihood extra scatter; 0 unless chi^2 shows significant excess."""
+    """Return the maximum-likelihood extra scatter.
+
+    The value is 0 if chi^2 does not show a significant excess.
+    """
     base = _solve(d, t, s, jitter=0.0, degree=degree, prior_P=prior_P, prior_m=prior_m)
     dof = max(t.size - (degree + 1), 1)
     if chi2_dist.sf(base[3], dof) > _JITTER_PVALUE:
@@ -198,9 +204,9 @@ def fit_model(
     fit_jitter: bool = True,
     used: np.ndarray | None = None,
 ) -> EphemerisFit:
-    """Fit T(n) = T0 + nP (+ 0.5 dP/dn n^2 for degree 2) to timings.
+    """Fit T(n) = T0 + nP (+ 0.5 dP/dn n^2 for degree 2) to the timings.
 
-    Raises ValueError when there are too few points for the model.
+    Raise ValueError if there are not enough points for the model.
     """
     epochs = np.asarray(epochs, float)
     times = np.asarray(times, float)
@@ -246,13 +252,18 @@ def fit_model(
 def assign_epochs(
     times: ArrayLike, errs: ArrayLike, prior: Prior, *, max_frac: float = 1 / 6, max_iter: int = 10
 ) -> np.ndarray:
-    """Progressively assign integer epochs; NaN where a safe assignment is impossible.
+    """Assign integer epochs step by step. The value is NaN if a safe assignment is not possible.
 
-    A point is assigned only when the current ephemeris predicts its epoch with
-    uncertainty < max_frac * P *and* it lies within 0.25 P of the prediction.
-    After each pass the ephemeris is refit on the assigned points, which can
-    shrink the uncertainty enough to anchor further points (e.g. a TESS sector
-    years after discovery). An anchored point is never renumbered.
+    The function assigns an epoch to a point only if:
+
+    * the current ephemeris predicts the epoch with an uncertainty less than
+      max_frac * P, and
+    * the point is less than 0.25 P from the prediction.
+
+    After each pass, the function refits the ephemeris on the assigned points. This
+    can decrease the uncertainty enough to assign more points, for example a TESS
+    sector some years after the discovery. The function never changes the epoch of
+    an assigned point.
     """
     times = np.asarray(times, float)
     errs = np.asarray(errs, float)
@@ -285,9 +296,10 @@ def robust_linear_fit(
     clip_sigma: float = 5.0,
     max_iter: int = 6,
 ) -> EphemerisFit:
-    """Linear fit with iterative clipping of outliers relative to a robust
-    estimate of the scatter (so that a few bad points cannot hide behind a
-    large jitter term)."""
+    """Fit a line and remove outliers iteratively, relative to a robust estimate of the scatter.
+
+    With a robust estimate, a large jitter term cannot hide a few bad points.
+    """
     epochs = np.asarray(epochs, float)
     errs = np.asarray(errs, float)
     used = np.isfinite(epochs)

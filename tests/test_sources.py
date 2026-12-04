@@ -15,15 +15,17 @@ def test_normalise_timings_converts_and_rejects():
     rows = [
         (2456003.0, 1e-3, "BJD_TDB", "a"),
         (2456006.0, 1e-3, "HJD_UTC", "b"),
-        (2456009.0, 1e-3, "MJD", "c"),  # unknown label: kept, rejected
-        (2456012.0, 0.0, "BJD", "d"),  # no uncertainty: kept, rejected
+        (2456009.0, 1e-3, "MJD", "c"),  # unknown label: the row stays, with the rejected status
+        (2456012.0, 0.0, "BJD", "d"),  # no uncertainty: the row stays, with the rejected status
     ]
     ms = normalise_timings(PLANET, rows)
     assert [m.accepted for m in ms] == [True, True, False, False]
     assert ms[2].reasons[0].startswith("time_system:")
     assert ms[3].reasons == ["missing_uncertainty"]
     assert ms[3].metrics["time_scale_assumed"] == 1.0
-    assert abs(ms[1].tc - 2456006.0) * 86400 > 60  # HJD_UTC -> BJD_TDB moved it by >1 min
+    assert (
+        abs(ms[1].tc - 2456006.0) * 86400 > 60
+    )  # the HJD_UTC -> BJD_TDB conversion moved it by more than 1 min
 
 
 def test_read_timings_csv(tmp_path):

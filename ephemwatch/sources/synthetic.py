@@ -1,13 +1,19 @@
 """Realistic simulated TESS sectors with known true transit times.
 
-Used for injection-recovery validation: because the truth is known, we can
-measure whether timings are accurate, whether error bars are honest, and
-whether the anomaly checks fire when (and only when) they should.
+The injection-recovery tests use these sectors. Because the truth is known, the
+tests can measure:
 
-Simulated effects: 2-min cadence, mid-sector downlink gap, momentum-dump
-gaps, white noise, correlated (AR(1)) red noise, stellar variability, slow
-ramps at orbit starts, flares, orbital decay, sinusoidal TTVs, and historical
-timings published in mixed time systems (optionally mislabelled).
+* if the timings are accurate
+* if the error bars are correct
+* if the anomaly checks find a problem only when there is one
+
+Simulated effects:
+
+* 2-min cadence, a mid-sector downlink gap and momentum-dump gaps
+* white noise, correlated (AR(1)) red noise and stellar variability
+* slow ramps at the start of each orbit, and flares
+* orbital decay and sinusoidal TTVs
+* historical timings in mixed time systems, with optional incorrect labels
 """
 
 from __future__ import annotations
@@ -39,7 +45,7 @@ def sector_start(sector: int) -> float:
 
 @dataclass
 class Truth:
-    """Everything about a simulated planet, including its true transit times."""
+    """All data for a simulated planet, with its true transit times."""
 
     name: str
     period: float
@@ -124,14 +130,14 @@ def _red_noise(truth: Truth, n: int, rng: np.random.Generator) -> np.ndarray:
 
 
 def simulate_lightcurve(truth: Truth, sector: int, seed: int = 0) -> tuple[LightCurve, SectorTruth]:
-    """One TESS-like sector for ``truth`` (deterministic for a given seed)."""
+    """One TESS-like sector for ``truth``. The same seed always gives the same sector."""
     rng = np.random.default_rng(_seed(truth.name, sector, seed))
     t_start = sector_start(sector)
     t = np.arange(t_start, t_start + SECTOR_LENGTH, CADENCE)
     quality = _quality_flags(t, t_start, rng)
     model, true_tcs = _transit_model(truth, t)
 
-    # astrophysical and instrumental systematics (order of rng calls matters)
+    # astrophysical and instrumental systematics (do not change the order of the rng calls)
     mid = t_start + SECTOR_LENGTH / 2
     var = 1 + truth.var_amp * np.sin(2 * np.pi * (t - t_start) / truth.var_period + rng.uniform(0, 6.28))
     ramp = np.ones(t.size)
@@ -162,14 +168,14 @@ def simulate_lightcurve(truth: Truth, sector: int, seed: int = 0) -> tuple[Light
 
 
 class SyntheticSource:
-    """A :class:`~ephemwatch.sources.base.LightCurveSource` backed by simulations."""
+    """A :class:`~ephemwatch.sources.base.LightCurveSource` that gives simulated light curves."""
 
     name = "TESS-SPOC"
 
     def __init__(self, truths: Sequence[Truth], seed: int = 0):
         self.truths = {t.name: t for t in truths}
         self.seed = seed
-        #: What was injected into each (planet, sector) that has been served.
+        #: The injected values for each (planet, sector) that the source gave.
         self.log: dict[tuple[str, int], SectorTruth] = {}
 
     def available_sectors(self) -> list[int]:
@@ -188,12 +194,12 @@ class SyntheticSource:
 def make_history(
     truth: Truth, rng: np.random.Generator, n_refs: int, mislabel: bool = False
 ) -> tuple[Planet, list[PublishedTiming]]:
-    """Discovery-era timings from a few 'papers', plus the catalog ephemeris
-    those papers would have produced.
+    """Make discovery-era timings from a few 'papers', and the catalog ephemeris
+    that these papers give.
 
-    Returns (catalog Planet, rows) with rows as published (tc in the paper's
-    time system, err, label, reference). With ``mislabel`` the last paper
-    reports BJD_UTC values labelled BJD_TDB.
+    Return (catalog Planet, rows). Each row is as published: tc in the time system
+    of the paper, err, label and reference. With ``mislabel``, the last paper gives
+    BJD_UTC values with the label BJD_TDB.
     """
     rows: list[PublishedTiming] = []
     data = []
@@ -206,10 +212,10 @@ def make_history(
         ref = f"paper{r + 1}"
         bad = mislabel and r == n_refs - 1
         if bad:
-            label = "BJD_TDB"  # claims TDB ...
+            label = "BJD_TDB"  # the label says TDB ...
         for n in n_center + rng.integers(-15, 16, npts):
             meas = float(truth.tc(n)) + rng.normal(0, err_s / SECONDS_PER_DAY)
-            if bad:  # ... but the values are really BJD_UTC
+            if bad:  # ... but the values are BJD_UTC
                 val = float(from_bjd_tdb([meas], "BJD_UTC")[0])
             else:
                 val = float(from_bjd_tdb([meas], label, truth.ra, truth.dec)[0])
@@ -221,7 +227,7 @@ def make_history(
     A = np.stack([np.ones_like(n_arr), n_arr], 1)
     cov = np.linalg.inv(A.T @ (A / s[:, None] ** 2))
     th = cov @ (A.T @ (y / s**2))
-    err_scale = float(rng.choice([0.5, 1.0, 1.0, 2.0]))  # catalogs mis-state errors
+    err_scale = float(rng.choice([0.5, 1.0, 1.0, 2.0]))  # catalogs give incorrect errors
     planet = Planet(
         name=truth.name,
         period=float(th[1]),

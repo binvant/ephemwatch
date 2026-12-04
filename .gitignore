@@ -7,7 +7,7 @@ dist/
 .venv/
 venv/
 
-# Tooling
+# Tools
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -15,12 +15,12 @@ venv/
 coverage.xml
 htmlcov/
 
-# Local state and scratch (the scheduled workflow commits state/ and public/ itself)
+# Local state and scratch files (the scheduled workflow commits state/ and public/)
 *.db
 !state/ephemwatch.db
 
-# Raw validation outputs are large and fully reproducible from fixed seeds;
-# the summarized report in validation/report/ is committed.
+# The raw validation outputs are large, and the fixed seeds can make them again.
+# The repository keeps only the summary report in validation/report/.
 validation/results/
 
 # OS / editors

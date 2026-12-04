@@ -20,7 +20,7 @@ def test_catalog_timings_publish_review(tmp_path, capsys):
     )
     rows = ["planet,tc,tc_err,label,reference"]
     rows += [f"A,{2456000.0 + 3.0 * n:.6f},0.0007,BJD_TDB,paper" for n in range(0, 400, 20)]
-    rows += ["Z,2456000.0,0.001,BJD_TDB,paper"]  # unknown planet is skipped, not fatal
+    rows += ["Z,2456000.0,0.001,BJD_TDB,paper"]  # the command skips an unknown planet and continues
     tim = tmp_path / "t.csv"
     tim.write_text("\n".join(rows) + "\n")
 

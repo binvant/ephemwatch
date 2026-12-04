@@ -1,8 +1,8 @@
-"""All tunable thresholds in one place.
+"""All thresholds that you can change, in one place.
 
-Every number here is a policy decision. The validation suite in
-``validation/`` measures how these choices behave (accuracy, error-bar
-calibration, false-alarm rates) so they can be tuned with evidence.
+Each number here is a policy decision. The suite in ``validation/`` measures the
+effect of these values on accuracy, error-bar calibration and false-alarm rates.
+Use these results as evidence when you change a value.
 """
 
 from __future__ import annotations
@@ -12,18 +12,18 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class FitConfig:
-    # Fit window is tc_pred +/- half_width_durations * T14 (plus prior uncertainty).
+    # The fit window is tc_pred +/- half_width_durations * T14, plus the prior uncertainty.
     half_width_durations: float = 1.5
-    # Baseline polynomial orders tried for each transit (chosen by BIC).
+    # Baseline polynomial orders to try for each transit. BIC selects one of them.
     baseline_orders: tuple[int, ...] = (0, 1, 2)
-    # Iterative outlier clipping on residuals (robust sigma).
+    # Iterative outlier removal on the residuals, with a robust sigma.
     clip_sigma: float = 5.0
     clip_iterations: int = 2
     # Bin sizes (minutes) for the time-averaging red-noise "beta" factor.
     beta_bin_minutes: tuple[float, ...] = (10.0, 15.0, 20.0, 30.0)
-    # Fixed quadratic limb darkening (timing is insensitive to LD for a symmetric transit).
+    # Fixed quadratic limb darkening. For a symmetric transit, it has almost no effect on the timing.
     limb_darkening: tuple[float, float] = (0.40, 0.20)
-    # Minimum stacked SNR in a sector before the transit shape is refit from data.
+    # Minimum stacked SNR in a sector to refit the transit shape from the data.
     min_snr_for_shape_fit: float = 30.0
 
 
@@ -44,30 +44,30 @@ class GateConfig:
 class EphemerisConfig:
     clip_sigma: float = 5.0
     max_clipped_fraction: float = 0.10
-    # A point's epoch is only assigned if the predicted timing uncertainty at
-    # that epoch is below this fraction of the period.
+    # The pipeline assigns an epoch to a point only if the predicted timing
+    # uncertainty at that epoch is less than this fraction of the period.
     max_epoch_uncertainty_fraction: float = 1.0 / 6.0
-    # Quadratic (changing-period) model must beat linear by this Delta-BIC ...
+    # The quadratic model (period change) must be better than the linear model by this Delta-BIC ...
     period_change_min_dbic: float = 10.0
-    # ... and have a period-derivative significant at this many sigma.
+    # ... and its period derivative must have this significance (sigma).
     period_change_min_sigma: float = 5.0
-    # Periodic-TTV search: Lomb-Scargle false-alarm probability threshold.
+    # Periodic TTVs: the limit for the Lomb-Scargle false-alarm probability.
     ttv_max_fap: float = 1e-4
     ttv_min_points: int = 20
-    # Offset of one data source relative to the rest.
+    # Offset of one data source relative to all other sources.
     source_offset_min_sigma: float = 5.0
     source_offset_min_seconds: float = 20.0
-    # New ephemeris vs previously published, compared at the latest data epoch.
+    # New ephemeris compared with the last published one, at the latest data epoch.
     jump_min_sigma: float = 5.0
-    # Excess scatter is "review" when the fitted jitter exceeds this multiple of
-    # the median timing error.
+    # The excess-scatter flag has the "review" severity if the fitted jitter is more
+    # than this multiple of the median timing error.
     jitter_review_ratio: float = 3.0
-    # Error model for *published* (literature) timings: err -> sqrt((scale*err)^2 + floor^2).
-    # Calibrated on real data (validation/run_real.py, test D): fitting only
-    # pre-TESS literature times and predicting the TESS transits, quoted errors
-    # were ~2x too optimistic. Chosen on half of the planets, verified on the
-    # other half (|z|>3 fell from 20% to 2%). Set to 1.0 / 0.0 when timings
-    # come with trustworthy errors (e.g. simulations).
+    # Error model for published (literature) timings: err -> sqrt((scale*err)^2 + floor^2).
+    # Test D in validation/run_real.py calibrated it on real data. A fit of only the
+    # pre-TESS published times predicted the TESS transits, and the quoted errors were
+    # approximately 2x too small. The values come from one half of the planets. On the
+    # other half, the fraction with |z|>3 decreased from 20% to 2%. If the timings have
+    # correct errors (for example, in simulations), set the values to 1.0 and 0.0.
     literature_error_scale: float = 2.5
     literature_error_floor_s: float = 90.0
 

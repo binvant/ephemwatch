@@ -13,7 +13,7 @@ from .models import LightCurve, Shape
 from .units import SECONDS_PER_DAY
 
 _ROBUST_SIGMA = 1.4826
-_LONG_CADENCE_S = 300.0  # above this, integrate the model over the exposure
+_LONG_CADENCE_S = 300.0  # for longer exposures, integrate the model over the exposure
 
 
 # --------------------------------------------------------------------------- #
@@ -28,7 +28,7 @@ def t14(shape: Shape, period: float) -> float:
 
 
 def t23(shape: Shape, period: float) -> float:
-    """Full-transit duration (second to third contact); 0 for grazing."""
+    """Full-transit duration (second to third contact). The value is 0 for a grazing transit."""
     k, a, b = shape.rp, shape.a, shape.b
     if (1 - k) ** 2 <= b**2:
         return 0.0
@@ -44,7 +44,7 @@ def ingress_duration(shape: Shape, period: float) -> float:
 def shape_from_duration(
     period: float, duration: float, depth: float, b: float = 0.3, ld: tuple[float, float] = (0.40, 0.20)
 ) -> Shape:
-    """Rough shape from catalog duration + depth (used only as a starting point)."""
+    """Approximate shape from the catalog duration and depth. Use it only as a start value."""
     k = float(np.sqrt(max(depth, 1e-6)))
     b = min(b, 0.9 * (1 + k))
     s = np.sin(np.pi * min(duration / period, 0.45))
@@ -64,7 +64,7 @@ def _shape_from_params(k: float, a: float, b: float, template: Shape) -> Shape:
 # Model wrapper
 # --------------------------------------------------------------------------- #
 class WindowModel:
-    """batman model evaluated on a fixed time array; only tc (or shape) varies."""
+    """batman model on a fixed time array. Only tc (or the shape) changes."""
 
     def __init__(self, t: np.ndarray, shape: Shape, period: float, exptime_s: float = 120.0):
         p = batman.TransitParams()
@@ -106,7 +106,7 @@ class ShapeFit:
     shape: Shape
     dt: float  # mean offset of observed transits from the prior prediction (days)
     snr: float  # stacked signal-to-noise
-    refit: bool  # False: the prior shape was kept
+    refit: bool  # False: the fit kept the prior shape
 
 
 def _detrended_windows(
@@ -116,8 +116,10 @@ def _detrended_windows(
     period: float,
     half_width_durations: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
-    """Cut a window around each predicted transit and divide out a linear
-    out-of-transit baseline. Returns stacked (t_rel, f, e)."""
+    """Cut a window around each predicted transit and divide by a linear out-of-transit baseline.
+
+    Return the stacked (t_rel, f, e).
+    """
     T14 = t14(shape, period)
     rel, ff, ee = [], [], []
     for tc_pred, sig in predictions:
@@ -149,10 +151,10 @@ def fit_shape(
     min_snr: float = 30.0,
     exptime_s: float = 120.0,
 ) -> ShapeFit:
-    """Fit a common transit shape and timing shift to all transits in a sector.
+    """Fit one transit shape and one timing shift to all transits in a sector.
 
-    ``predictions`` are (tc_pred, sigma_pred) pairs. Falls back to ``shape0``
-    when the stacked signal is weaker than ``min_snr`` or the fit is implausible.
+    ``predictions`` contains (tc_pred, sigma_pred) pairs. If the stacked signal is
+    weaker than ``min_snr``, or if the fit is not physically possible, keep ``shape0``.
     """
     stacked = _detrended_windows(lc, predictions, shape0, period, half_width_durations)
     if stacked is None:
@@ -193,7 +195,7 @@ def fit_shape(
         return ShapeFit(shape0, dt, snr, refit=False)
     dt_, k, loga, b = sol.x
     shape = _shape_from_params(k, float(np.exp(loga)), b, shape0)
-    # Sanity: the fitted duration must stay within a factor ~2 of the prior.
+    # Sanity limit: the fitted duration must be between 0.5 and 2 times the prior duration.
     if not 0.5 < t14(shape, period) / T14 < 2.0:
         return ShapeFit(shape0, dt, snr, refit=False)
     return ShapeFit(shape, float(dt_), snr, refit=True)

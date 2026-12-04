@@ -1,4 +1,4 @@
-"""Planet catalogs: where the starting ephemerides and target lists come from."""
+"""Planet catalogs: the sources of the first ephemerides and of the target lists."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ EXOPLANET_ARCHIVE_TAP = (
 
 
 def _num(x: object) -> float | None:
-    """Parse a finite float; None for blanks, NaN or junk."""
+    """Parse a finite float. Return None for blanks, NaN or bad text."""
     try:
         v = float(x)  # type: ignore[arg-type]
     except (TypeError, ValueError):
@@ -57,7 +57,7 @@ def load_ivshina_winn_targets(path: str | Path) -> list[Planet]:
                 "Decs",
             )
             if vals is None:
-                log.warning("skipping %s: missing ephemeris or coordinates", r.get("System"))
+                log.warning("skipped %s: no ephemeris or no coordinates", r.get("System"))
                 continue
             period, period_err, t0, t0_err, duration, rah, ram, ras, decd, decm, decs = vals
             sign = -1.0 if math.copysign(1.0, decd) < 0 else 1.0  # keeps the sign of "-00"
@@ -84,13 +84,14 @@ def load_ivshina_winn_targets(path: str | Path) -> list[Planet]:
 def load_planet_csv(path: str | Path) -> list[Planet]:
     """Generic CSV: name,tic,ra,dec,period,period_err,t0,t0_err,duration,depth[,t0_label].
 
-    Times are BJD_TDB, durations in days, depth fractional."""
+    Times are in BJD_TDB, durations are in days, and the depth is a fraction.
+    """
     out = []
     with open(path, newline="") as fh:
         for r in csv.DictReader(fh):
             vals = _required(r, "period", "period_err", "t0", "t0_err", "duration", "depth")
             if vals is None:
-                log.warning("skipping %s: missing required values", r.get("name"))
+                log.warning("skipped %s: a required value is empty", r.get("name"))
                 continue
             period, period_err, t0, t0_err, duration, depth = vals
             out.append(
@@ -114,8 +115,9 @@ def load_planet_csv(path: str | Path) -> list[Planet]:
 def parse_exoplanet_archive(text: str) -> list[Planet]:
     """Parse the TAP CSV of transiting planets from the NASA Exoplanet Archive.
 
-    Missing uncertainties get conservative defaults (P*1e-5, 0.01 d) and are
-    marked in ``meta`` so they can be audited."""
+    If an uncertainty is empty, the function uses a conservative default (P*1e-5
+    or 0.01 d) and records this in ``meta`` for audits.
+    """
     out = []
     for r in csv.DictReader(io.StringIO(text)):
         period, t0, dur_h = _num(r.get("pl_orbper")), _num(r.get("pl_tranmid")), _num(r.get("pl_trandur"))

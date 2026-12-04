@@ -5,8 +5,9 @@
                                      measure_sector()    light curve -> transit times -> gates
                                      update_ephemeris()  times -> fit -> checks -> publish or hold
 
-Every step is idempotent (re-running a sector replaces its own results) and
-one planet failing never stops the others; failures go to the review queue.
+Each step is idempotent. If you process a sector again, the new results replace
+the old results. If one planet fails, the pipeline continues with the other
+planets and sends the failure to the review queue.
 """
 
 from __future__ import annotations
@@ -64,12 +65,12 @@ class SectorReport:
 
 @dataclass
 class _Timings:
-    """Accepted timings of one planet, ready for fitting."""
+    """Accepted timings of one planet, ready for the fit."""
 
     times: np.ndarray
     errs: np.ndarray  # after the literature error model
-    groups: np.ndarray  # source label used for offset checks
-    has_history: bool  # any published (pre-pipeline) timings?
+    groups: np.ndarray  # source label for the offset checks
+    has_history: bool  # True if there are published (pre-pipeline) timings
 
 
 class Pipeline:
@@ -77,12 +78,12 @@ class Pipeline:
         self.store = store
         self.source = source
         self.cfg = config or Config()
-        #: Most recent :class:`UpdateResult` per planet (handy for diagnostics).
+        #: The most recent :class:`UpdateResult` for each planet (for diagnostics).
         self.last_update: dict[str, UpdateResult] = {}
 
     # ------------------------------------------------------------- triggers
     def poll(self) -> list[SectorReport]:
-        """Process every available sector that has not been processed yet."""
+        """Process each available sector that the pipeline did not process before."""
         return [
             self.process_sector(s)
             for s in sorted(self.source.available_sectors())
@@ -98,7 +99,7 @@ class Pipeline:
                 report.transits_accepted += sum(m.accepted for m in ms)
                 report.transits_rejected += sum(not m.accepted for m in ms)
                 res = self.update_ephemeris(p.name, trigger=f"{self.source.name} sector {sector}")
-            except Exception as ex:  # one bad planet must not stop the run; a human looks at it
+            except Exception as ex:  # one bad planet must not stop the run. A person examines it.
                 report.errors += 1
                 log.exception("planet %s sector %s failed", p.name, sector)
                 err = Flag(
@@ -116,9 +117,9 @@ class Pipeline:
         self.store.mark_processed(sector, self.source.name, len(targets))
         return report
 
-    # ------------------------------------------------------------ measuring
+    # ---------------------------------------------------------- measurement
     def current_prior(self, planet: Planet) -> Prior:
-        """Latest published ephemeris, else the catalog."""
+        """Return the latest published ephemeris. If there is none, return the catalog."""
         rec = self.store.latest_ephemeris(planet.name)
         if rec is not None:
             return rec.as_prior()
@@ -145,7 +146,7 @@ class Pipeline:
         return sf
 
     def measure_sector(self, planet: Planet, sector: int) -> list[TransitMeasurement]:
-        """Measure, gate and store every transit of ``planet`` in ``sector``."""
+        """Measure, gate and store each transit of ``planet`` in ``sector``."""
         raw = self.source.get_lightcurve(planet, sector)
         if raw is None:
             return []
@@ -162,8 +163,8 @@ class Pipeline:
         T14 = t14(sf.shape, P)
         out = []
         for n, tp, sp in zip(epochs, tc_pred, sig_pred, strict=True):
-            # sf.dt is measured from all transits in the sector, so the
-            # per-transit search only needs to cover what is left.
+            # sf.dt comes from all transits in the sector, so the search for each transit
+            # must cover only the offset that is left.
             fit = fit_transit(
                 lc.time,
                 lc.flux,
@@ -195,7 +196,7 @@ class Pipeline:
         self.store.replace_sector_timings(planet.name, self.source.name, sector, out)
         return out
 
-    # ------------------------------------------------------------- updating
+    # --------------------------------------------------------------- update
     def _load_timings(self, name: str) -> _Timings:
         rows = self.store.timings(name, accepted_only=True)
         ecfg = self.cfg.ephemeris
@@ -212,9 +213,12 @@ class Pipeline:
     def _fit_linear(
         self, data: _Timings, epochs: np.ndarray, catalog: Prior
     ) -> tuple[EphemerisFit | None, Prior | None, list[Flag]]:
-        """Robust linear fit. The catalog acts as a prior only when no published
-        history exists (otherwise it would be double counted) and only while
-        the data agree with it. Returns (fit, prior used, flags)."""
+        """Do a robust linear fit.
+
+        The catalog is a prior only if there is no published history and the data
+        agree with the catalog. If there is a published history, the catalog prior adds
+        the same information a second time. Return (fit, prior used, flags).
+        """
         ecfg = self.cfg.ephemeris
         prior = None if data.has_history else catalog
         flags: list[Flag] = []
@@ -261,8 +265,7 @@ class Pipeline:
         return flags, quad
 
     def update_ephemeris(self, name: str, trigger: str) -> UpdateResult:
-        """Refit one planet from all its accepted timings, run the checks, and
-        publish or hold the result."""
+        """Refit one planet from its accepted timings, run the checks, and publish or hold the result."""
         planet = self.store.require_planet(name)
         data = self._load_timings(name)
         if data.times.size < 2:
@@ -270,8 +273,8 @@ class Pipeline:
         catalog = Prior.from_errors(planet.t0, planet.t0_err, planet.period, planet.period_err)
         previous = self.store.latest_ephemeris(name)
         anchor = previous.as_prior() if previous is not None else catalog
-        # Epochs are counted from the catalog T0 (stored ephemerides are
-        # converted back to that numbering by as_prior()).
+        # Epoch numbers start at the catalog T0. as_prior() converts stored ephemerides
+        # back to these numbers.
         epochs = assign_epochs(
             data.times, data.errs, anchor, max_frac=self.cfg.ephemeris.max_epoch_uncertainty_fraction
         )
@@ -283,7 +286,7 @@ class Pipeline:
                 Flag(
                     FlagCode.INSUFFICIENT_DATA,
                     Severity.BLOCK,
-                    "not enough usable, unambiguously numbered transit times for a fit",
+                    "there are not enough usable transit times with clear epoch numbers for a fit",
                 )
             )
             self.store.enqueue(name, flags, None)

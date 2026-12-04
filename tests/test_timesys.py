@@ -31,7 +31,7 @@ def test_parse_label_rejects_unknown(bad):
 
 
 def test_utc_offset_magnitude():
-    # In 2020 TT-UTC = 69.184 s; TDB-TT is < 2 ms.
+    # In 2020, TT-UTC = 69.184 s, and TDB-TT is less than 2 ms.
     b = np.array([2459000.5])
     utc = from_bjd_tdb(b, "BJD_UTC")
     assert abs((b - utc)[0] * 86400 - 69.184) < 0.01

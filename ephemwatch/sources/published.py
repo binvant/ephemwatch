@@ -1,5 +1,4 @@
-"""Published (historical) transit times: reading them and normalising their
-time systems to BJD_TDB."""
+"""Published (historical) transit times: read them and normalize their time systems to BJD_TDB."""
 
 from __future__ import annotations
 
@@ -22,8 +21,9 @@ def normalise_timings(
 ) -> list[TransitMeasurement]:
     """Convert published timings to BJD_TDB measurements.
 
-    Rows whose label cannot be parsed or converted are kept but marked
-    rejected (with the reason), so nothing disappears silently."""
+    If the function cannot parse or convert the label of a row, it keeps the row,
+    marks it as rejected and records the reason. No row disappears without a record.
+    """
     out = []
     for tc, err, label, ref in rows:
         reasons: list[str] = []
@@ -56,7 +56,7 @@ def normalise_timings(
 
 
 def read_timings_csv(path: str | Path) -> dict[str, list[PublishedTiming]]:
-    """CSV with columns planet,tc,tc_err,label[,reference] -> rows per planet."""
+    """Read a CSV with the columns planet,tc,tc_err,label[,reference]. Return the rows for each planet."""
     by_planet: dict[str, list[PublishedTiming]] = defaultdict(list)
     with open(path, newline="") as fh:
         for row in csv.DictReader(fh):

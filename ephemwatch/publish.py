@@ -1,4 +1,4 @@
-"""Write the public outputs: catalog (JSON + CSV), review queue, changelog."""
+"""Write the public outputs: the catalog (JSON and CSV), the review queue and the changelog."""
 
 from __future__ import annotations
 

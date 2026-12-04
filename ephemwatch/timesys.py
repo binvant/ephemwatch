@@ -1,10 +1,10 @@
-"""Time-system normalisation: everything inside the pipeline is BJD_TDB.
+"""Time-system normalization. All times in the pipeline are BJD_TDB.
 
-Published transit times come labelled "BJD", "BJD_TDB", "HJD", "HJD_UTC",
-"BJD TDB", even "HJD_TBD". Mixing them silently produces ~1 minute errors that
-look exactly like real timing variations (Eastman et al. 2010). This module
-parses labels strictly, records every assumption it makes, and refuses labels
-it does not understand.
+Published transit times have labels such as "BJD", "BJD_TDB", "HJD", "HJD_UTC",
+"BJD TDB" and even "HJD_TBD". If you mix them without a record, the result has
+errors of approximately 1 minute. These errors look the same as real timing variations
+(Eastman et al. 2010). This module parses labels strictly, records each
+assumption and refuses labels that it does not know.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from astropy.time import Time, TimeDelta
 from astropy.utils import iers
 from numpy.typing import ArrayLike
 
-# Never reach for the network from inside the pipeline.
+# Do not connect to the network from inside the pipeline.
 iers.conf.auto_download = False
 iers.conf.auto_max_age = None
 
@@ -40,7 +40,7 @@ class TimeSystemError(ValueError):
 class TimeLabel:
     frame: str  # BJD | HJD | JD | BTJD
     scale: str  # TDB | TT | UTC
-    assumed: bool  # True if the scale was not stated and we assumed it
+    assumed: bool  # True if the label did not give the scale and the parser assumed it
     original: str
 
     @property
@@ -49,9 +49,9 @@ class TimeLabel:
 
 
 def parse_label(label: str) -> TimeLabel:
-    """Parse a free-text time-system label. Raises TimeSystemError if unknown."""
+    """Parse a free-text time-system label. Raise TimeSystemError if the label is unknown."""
     if label is None:
-        raise TimeSystemError("missing time-system label")
+        raise TimeSystemError("the time-system label is empty")
     raw = str(label).strip()
     tokens = [t for t in re.split(r"[\s_/\-()]+", raw.upper()) if t]
     tokens = [_TYPOS.get(t, t) for t in tokens]
@@ -59,7 +59,7 @@ def parse_label(label: str) -> TimeLabel:
     scales = [t for t in tokens if t in _SCALES]
     unknown = [t for t in tokens if t not in _FRAMES and t not in _SCALES]
     if len(frames) != 1 or len(scales) > 1 or unknown:
-        raise TimeSystemError(f"unrecognised time-system label {raw!r}")
+        raise TimeSystemError(f"unknown time-system label {raw!r}")
     frame = frames[0]
     if scales:
         scale = "TT" if scales[0] == "TDT" else scales[0]
@@ -72,7 +72,7 @@ def parse_label(label: str) -> TimeLabel:
 
 def _coord(ra: float | None, dec: float | None) -> SkyCoord:
     if ra is None or dec is None or not np.isfinite(ra) or not np.isfinite(dec):
-        raise TimeSystemError("target coordinates are required for this conversion")
+        raise TimeSystemError("the target coordinates are necessary for this conversion")
     return SkyCoord(ra * u.deg, dec * u.deg)
 
 
@@ -85,9 +85,9 @@ def to_bjd_tdb(
 ) -> tuple[np.ndarray, TimeLabel]:
     """Convert times with the given label to BJD_TDB.
 
-    Returns (bjd_tdb_array, TimeLabel). The TimeLabel tells callers whether a
-    scale had to be assumed, so they can record it as provenance. HJD and JD
-    conversions need the target coordinates (degrees).
+    Return (bjd_tdb_array, TimeLabel). The TimeLabel tells the caller if the
+    function assumed a scale, so the caller can record it as provenance. For HJD
+    and JD, the target coordinates (degrees) are necessary.
     """
     lab = parse_label(label)
     t = np.atleast_1d(np.asarray(times, dtype=float))
@@ -104,13 +104,13 @@ def to_bjd_tdb(
 
     coord = _coord(ra, dec)
     if frame == "HJD":
-        # Remove the heliocentric correction (one fixed-point iteration is
-        # plenty: the correction changes by << 1 ms between iterations).
+        # Remove the heliocentric correction. One fixed-point iteration is enough,
+        # because the correction changes by << 1 ms between iterations.
         jd = t.copy()
         for _ in range(2):
             tt = Time(jd, format="jd", scale=scale, location=_GEOCENTER)
             jd = t - _ltt(tt, coord, "heliocentric").to_value(u.day)
-    else:  # plain JD: treated as geocentric (site unknown -> <= 21 ms error)
+    else:  # plain JD: use the geocenter (the site is unknown, so the error is <= 21 ms)
         jd = t
     tt = Time(jd, format="jd", scale=scale, location=_GEOCENTER)
     out = (tt.tdb + _ltt(tt, coord, "barycentric")).jd
@@ -120,7 +120,7 @@ def to_bjd_tdb(
 def from_bjd_tdb(
     bjd_tdb: ArrayLike, label: str, ra: float | None = None, dec: float | None = None
 ) -> np.ndarray:
-    """Inverse of to_bjd_tdb (used to build realistic test data)."""
+    """Inverse of to_bjd_tdb. The tests use it to make realistic test data."""
     lab = parse_label(label)
     b = np.atleast_1d(np.asarray(bjd_tdb, dtype=float))
     scale = _SCALES[lab.scale]

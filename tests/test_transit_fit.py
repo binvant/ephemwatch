@@ -42,7 +42,7 @@ def test_errors_calibrated_white_noise():
 
 def test_partial_transit_rejected():
     half = t14(SH, P) / 2
-    t, f, e = _lc(keep=lambda t: t < TC + 0.3 * half)  # egress missing
+    t, f, e = _lc(keep=lambda t: t < TC + 0.3 * half)  # no egress data
     reasons = evaluate(fit_transit(t, f, e, tc_pred=TC, sigma_pred=0.01, shape=SH, period=P))
     assert "missing_egress" in reasons
 
@@ -54,7 +54,7 @@ def test_no_transit_rejected():
 
 
 def test_wrong_depth_rejected():
-    t, f, e = _lc(depth_scale=0.4, noise_ppm=300)  # e.g. wrong star / heavy blend
+    t, f, e = _lc(depth_scale=0.4, noise_ppm=300)  # for example, the wrong star or a strong blend
     reasons = evaluate(fit_transit(t, f, e, tc_pred=TC, sigma_pred=0.01, shape=SH, period=P))
     assert "depth_inconsistent" in reasons
 
@@ -67,8 +67,8 @@ def test_no_data_window():
 
 
 def test_quoted_errors_rescaled_to_real_scatter():
-    # flux errors quoted 2x too large (seen in a real TESS file): the timing
-    # error must follow the real scatter, not the quoted one.
+    # The quoted flux errors are 2x too large, as in a real TESS file. The timing
+    # error must follow the real scatter, not the quoted errors.
     honest, inflated = [], []
     for s in range(40):
         t, f, e = _lc(noise_ppm=1000, seed=s)

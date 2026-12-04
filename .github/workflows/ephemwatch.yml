@@ -1,9 +1,10 @@
-# The hands-off service: picks up any new TESS sector on MAST, refreshes
-# ephemerides, and commits the public catalog + review queue back to the repo.
+# This is the automatic service. It finds new TESS sectors on MAST, refreshes the
+# ephemerides, and commits the public catalog and the review queue to the repository.
 #
-# Manual-only for now: the live MAST connector (ephemwatch/sources/mast.py)
-# has not yet been run against the real archive. Trigger this once from the
-# Actions tab, check the output, then uncomment the schedule to go hands-off.
+# At the moment, you can only start this workflow manually, because nobody ran the
+# live MAST connector (ephemwatch/sources/mast.py) against the real archive yet.
+# Start the workflow one time from the Actions tab. Examine the output. Then remove
+# the comment marks from the schedule to make the workflow automatic.
 name: ephemwatch
 
 on:
@@ -15,7 +16,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ephemwatch-state  # never let two runs edit the state at once
+  group: ephemwatch-state  # two runs must not change the state at the same time
   cancel-in-progress: false
 
 jobs:

@@ -1,9 +1,10 @@
-"""Regenerate the README figures in docs/images/.
+"""Make the README figures again, in docs/images/.
 
     python -I docs/make_figures.py --tt /path/to/transit-timing/tt
 
-* staleness.png  : why ephemerides expire, and what refreshing does (simulated planet)
-* wasp12_oc.png  : real orbital decay of WASP-12 b found by the pipeline
+* staleness.png: the prediction error grows with time until a new TESS sector
+  makes it small again (simulated planet).
+* wasp12_oc.png: the real orbital decay of WASP-12 b that the pipeline found.
 """
 
 from __future__ import annotations
@@ -46,8 +47,10 @@ def style(ax):
 
 
 def staleness() -> None:
-    """A TESS-discovered planet: its catalog ephemeris comes from one sector
-    (period known to ~25 s), so predictions expire within about a year."""
+    """A planet that TESS found. Its catalog ephemeris comes from one sector, so the
+    period error is approximately 25 s. After approximately one year, the
+    predictions are not accurate enough.
+    """
     rng = np.random.default_rng(11)
     truth = Truth(
         name="DEMO",
@@ -81,7 +84,7 @@ def staleness() -> None:
     n = (t - planet.t0) / planet.period
     cat = Prior.from_errors(planet.t0, planet.t0_err, planet.period, planet.period_err)
     sig_cat = cat.predict(n)[1] * MINUTES_PER_DAY
-    # at each moment, the latest version published so far (at the end of each sector)
+    # at each time, the latest version that the pipeline published (one for each sector)
     sig_pipe = np.full(t.size, np.nan)
     pub_times = [2458325.30 + s * 27.40 for s in truth.sectors]
     for v, t_pub in zip(versions, pub_times, strict=True):
@@ -100,7 +103,7 @@ def staleness() -> None:
     ax.set_xlim(year(t[0]), year(t[-1]))
     ax.set_ylabel("1σ transit-time uncertainty (min)", fontsize=10, color=INK)
     ax.set_title(
-        "Simulated TESS planet: predictions go stale every orbit; each new sector resets the clock",
+        "Simulated TESS planet: the prediction error grows each orbit until a new sector resets it",
         fontsize=11,
         color=INK,
         loc="left",
@@ -128,9 +131,9 @@ def wasp12(tt: Path) -> None:
         res = Pipeline(store, NullSource()).update_ephemeris("WASP-012", "figure")
     fit, quad = res.fit, res.quadratic
     if fit is None or quad is None:
-        raise RuntimeError("WASP-12 fit failed")
+        raise RuntimeError("the fit for WASP-12 failed")
     u = fit.used & np.isfinite(fit.epochs)
-    # the store orders timings by time, so recover each point's source by matching times
+    # the store sorts the timings by time, so find the source of each point from its time
     tess_times = {round(r[0], 5) for r in tess}
     is_tess = np.array([round(x, 5) in tess_times for x in fit.times[u]])
     oc = fit.residuals[u] * MINUTES_PER_DAY
@@ -150,7 +153,7 @@ def wasp12(tt: Path) -> None:
         color=GREY,
         ecolor="#c9ccd1",
         lw=0.8,
-        label="published ground/space timings",
+        label="published timings (ground and space)",
     )
     ax.errorbar(
         yr[is_tess],
@@ -163,13 +166,13 @@ def wasp12(tt: Path) -> None:
         lw=0.8,
         label="TESS",
     )
-    label = f"shrinking orbit: dP/dt = {rate:.0f} ± {rate_err:.0f} ms/yr"
+    label = f"orbital decay: dP/dt = {rate:.0f} ± {rate_err:.0f} ms/yr"
     ax.plot(year(fit.predict(ee)[0]), curve, color=WARN, lw=2, label=label)
     ax.axhline(0, color=INK, lw=0.8)
     ax.set_ylim(-8, 6)
     ax.set_ylabel("observed − predicted (min)", fontsize=10, color=INK)
     ax.set_title(
-        "WASP-12 b, real data: transits arrive early, the planet is spiralling in",
+        "WASP-12 b, real data: the transits occur earlier each year, because the orbit decays",
         fontsize=11,
         color=INK,
         loc="left",
@@ -182,7 +185,7 @@ def wasp12(tt: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tt", type=Path, required=True, help="checkout of github.com/transit-timing/tt")
+    ap.add_argument("--tt", type=Path, required=True, help="local clone of github.com/transit-timing/tt")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     staleness()

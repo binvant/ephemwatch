@@ -1,4 +1,4 @@
-"""Plain data containers and enumerations shared across the pipeline."""
+"""Data containers and enumerations for all parts of the pipeline."""
 
 from __future__ import annotations
 
@@ -10,18 +10,18 @@ import numpy as np
 
 
 class _StrEnum(str, Enum):
-    """String enum that prints and serialises as its value (py3.10 compatible)."""
+    """String enum that prints and serializes as its value. It works on Python 3.10."""
 
     def __str__(self) -> str:
         return str(self.value)
 
 
 class Severity(_StrEnum):
-    """How a flag affects publication.
+    """The effect of a flag on publication.
 
-    INFO   : recorded in the changelog only.
-    REVIEW : the ephemeris is published, and the planet is queued for a human.
-    BLOCK  : nothing is published; the previous version stays live.
+    INFO: the changelog records the flag. There is no other effect.
+    REVIEW: the pipeline publishes the ephemeris and adds the planet to the review queue.
+    BLOCK: the pipeline publishes nothing. The previous version stays live.
     """
 
     INFO = "info"
@@ -66,7 +66,7 @@ class Shape:
 
 @dataclass
 class Planet:
-    """Catalog entry. ``t0`` is in BJD_TDB; epoch 0 is the transit at ``t0``."""
+    """Catalog entry. ``t0`` is in BJD_TDB, and epoch 0 is the transit at ``t0``."""
 
     name: str
     period: float  # days
@@ -74,7 +74,7 @@ class Planet:
     period_err: float
     t0_err: float
     duration: float  # T14, days
-    depth: float  # fractional, e.g. 0.01
+    depth: float  # fraction, for example 0.01
     tic: int | None = None
     ra: float | None = None  # degrees
     dec: float | None = None  # degrees
@@ -94,7 +94,7 @@ class LightCurve:
     quality: np.ndarray | None = None
 
     def clean(self) -> LightCurve:
-        """Drop flagged/non-finite cadences and normalise flux to a median of 1."""
+        """Remove flagged and non-finite cadences, and normalize the flux to a median of 1."""
         good = np.isfinite(self.time) & np.isfinite(self.flux) & np.isfinite(self.flux_err)
         good &= self.flux_err > 0
         if self.quality is not None:
@@ -118,7 +118,7 @@ class TransitMeasurement:
     planet: str
     tc: float  # BJD_TDB
     tc_err: float  # days
-    source: str  # e.g. "TESS-SPOC", "literature"
+    source: str  # for example "TESS-SPOC" or "literature"
     reference: str = ""  # bibcode / sector tag
     sector: int | None = None
     label: str = "BJD_TDB"  # original time-system label

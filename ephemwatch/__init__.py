@@ -1,8 +1,9 @@
-"""ephemwatch: keep transiting-exoplanet ephemerides fresh, automatically.
+"""ephemwatch: keep the transit ephemerides of exoplanets up to date automatically.
 
-Routine updates run hands-off. Anything unusual (cycle-count ambiguity,
-suspicious jumps, period changes, TTV-like signals, time-system offsets)
-is routed to a human review queue instead of being published blindly.
+The pipeline publishes routine updates without a person. It does not publish
+unusual results. It sends them to a review queue. Examples of unusual results
+are a cycle-count ambiguity, a sudden jump, a period change, a TTV signal and a
+time-system offset.
 """
 
 __version__ = "0.1.0"

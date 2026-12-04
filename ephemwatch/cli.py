@@ -2,7 +2,7 @@
 
 ephemwatch --db state.db load-catalog --exoplanet-archive
 ephemwatch --db state.db ingest-timings timings.csv
-ephemwatch --db state.db poll                # process any new TESS sectors
+ephemwatch --db state.db poll                # process all new TESS sectors
 ephemwatch --db state.db process-sector 92
 ephemwatch --db state.db publish --out public/
 ephemwatch --db state.db review [--resolve ID]
@@ -35,7 +35,7 @@ def cmd_load_catalog(store: Store, args: argparse.Namespace) -> int:
         planets = fetch_exoplanet_archive()
     added = 0
     for pl in planets:
-        if store.get_planet(pl.name) is None:  # never overwrite refined shapes
+        if store.get_planet(pl.name) is None:  # do not overwrite a shape that the pipeline refined
             store.upsert_planet(pl)
             added += 1
     print(f"catalog: {len(planets)} planets read, {added} new")
@@ -48,7 +48,7 @@ def cmd_ingest_timings(store: Store, args: argparse.Namespace) -> int:
     for name, rows in by_planet.items():
         pl = store.get_planet(name)
         if pl is None:
-            log.warning("skip %s: not in catalog", name)
+            log.warning("skipped %s: it is not in the catalog", name)
             continue
         store.add_timings(normalise_timings(pl, rows))
         n += 1
@@ -95,10 +95,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     c = sub.add_parser("load-catalog", help="add planets to the catalog")
     g = c.add_mutually_exclusive_group(required=True)
-    g.add_argument("--csv", help="generic planet CSV")
+    g.add_argument("--csv", help="planet CSV in the generic format")
     g.add_argument("--ivshina-winn", help="Ivshina & Winn (2022) target list CSV")
     g.add_argument(
-        "--exoplanet-archive", action="store_true", help="download from the NASA Exoplanet Archive"
+        "--exoplanet-archive",
+        action="store_true",
+        help="download the planets from the NASA Exoplanet Archive",
     )
 
     t = sub.add_parser(
@@ -106,14 +108,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     t.add_argument("csv")
 
-    sub.add_parser("poll", help="process any new TESS sectors on MAST")
-    s = sub.add_parser("process-sector", help="(re)process one TESS sector")
+    sub.add_parser("poll", help="process all new TESS sectors from MAST")
+    s = sub.add_parser("process-sector", help="process one TESS sector, also if it was processed before")
     s.add_argument("sector", type=int)
 
-    p = sub.add_parser("publish", help="write catalog, changelog and review queue")
+    p = sub.add_parser("publish", help="write the catalog, the changelog and the review queue")
     p.add_argument("--out", default="public")
 
-    r = sub.add_parser("review", help="list (and resolve) review-queue items")
+    r = sub.add_parser("review", help="show the review queue and resolve items")
     r.add_argument("--resolve", type=int, metavar="ID")
     return ap
 

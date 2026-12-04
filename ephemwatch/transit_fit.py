@@ -1,17 +1,20 @@
-"""Mid-time of a single transit, with honest error bars.
+"""Mid-time of a single transit, with correct error bars.
 
 Method
 ------
-* Model: flux = polynomial_baseline(t) x transit(t; tc), transit shape fixed.
-* For a given tc the baseline coefficients enter linearly, so they are solved
-  exactly by weighted least squares. That gives a *profile* chi^2(tc), which
-  automatically accounts for baseline/timing covariance.
-* tc is found by a dense grid search (immune to local minima) then refined.
-* The 1-sigma interval is the larger of (a) where the profile chi^2 rises by 1
-  and (b) the width of the whole gridded likelihood (robust near the detection
-  limit, where the likelihood can be multimodal). It is then rescaled to the
-  measured scatter and inflated by the time-averaging "beta" factor for
-  correlated (red) noise (Pont et al. 2006; Winn et al. 2008).
+* Model: flux = polynomial_baseline(t) x transit(t; tc). The transit shape is fixed.
+* For a given tc, the baseline coefficients are linear, so weighted least
+  squares solves them exactly. The result is a *profile* chi^2(tc), which
+  includes the covariance of the baseline and the timing automatically.
+* A dense grid search finds tc, and a bounded refinement then improves it. A grid
+  search does not stop in a local minimum.
+* The 1-sigma interval is the larger of two widths. Width (a) is the interval
+  where the profile chi^2 increases by 1. Width (b) is the width of the full
+  gridded likelihood. Width (b) is robust near the detection limit, where the likelihood can have
+  more than one peak.
+* The function then rescales the interval to the measured scatter. It also
+  increases the interval by the time-averaging "beta" factor for correlated
+  (red) noise (Pont et al. 2006, Winn et al. 2008).
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from .models import Shape
 from .shape import WindowModel, ingress_duration, t14
 from .units import MINUTES_PER_DAY, SECONDS_PER_DAY
 
-_MIN_POINTS = 15  # fewer points than this in the window: nothing to fit
+_MIN_POINTS = 15  # fewer points than this in the window: no fit
 _MIN_DOF_FOR_RESCALE_DOWN = 50  # enough points to trust the measured scatter
 _ROBUST_SIGMA = 1.4826  # MAD -> Gaussian sigma
 
@@ -63,16 +66,19 @@ class TransitFit:
     )  # fmt: skip
 
     def metrics(self) -> dict[str, float]:
-        """Diagnostics stored with every measurement (for audits and gates)."""
+        """Diagnostics that the store keeps with each measurement, for audits and gates."""
         return {k: float(getattr(self, k)) for k in self._METRICS}
 
 
 # --------------------------------------------------------------------------- #
-# Building blocks
+# Helpers
 # --------------------------------------------------------------------------- #
 def beta_factor(resid: np.ndarray, cadence_days: float, bins_minutes: Sequence[float]) -> float:
-    """Red-noise factor: how much more the binned residuals scatter than white
-    noise would (>= 1). Time-averaging method of Winn et al. (2008)."""
+    """Red-noise factor (>= 1).
+
+    This is the ratio of the scatter of the binned residuals to the scatter that
+    white noise gives. It is the time-averaging method of Winn et al. (2008).
+    """
     n = resid.size
     s1 = np.std(resid)
     if n < 20 or s1 == 0:
@@ -92,7 +98,7 @@ def beta_factor(resid: np.ndarray, cadence_days: float, bins_minutes: Sequence[f
 
 
 class _Profile:
-    """Profile chi^2(tc) with the polynomial baseline solved analytically."""
+    """Profile chi^2(tc). The polynomial baseline has an analytic solution."""
 
     def __init__(self, t: np.ndarray, f: np.ndarray, e: np.ndarray, wm: WindowModel, tref: float):
         self.t, self.f, self.e, self.wm, self.tref = t, f, e, wm, tref
@@ -115,8 +121,10 @@ class _Profile:
 
 
 class _TimingSearch:
-    """Dense grid + bounded Brent refinement of the mid-time, per baseline order.
-    Keeps the chi^2 grid of each order for the likelihood-width estimate."""
+    """Find the mid-time for each baseline order: a dense grid, then a bounded Brent refinement.
+
+    Keep the chi^2 grid of each order for the likelihood-width estimate.
+    """
 
     def __init__(self, prof: _Profile, grid: np.ndarray, tc_pred: float, duration: float):
         self.prof, self.grid, self.tc_pred, self.duration = prof, grid, tc_pred, duration
@@ -130,9 +138,9 @@ class _TimingSearch:
         a, b = grid[max(i - 1, 0)], grid[min(i + 1, grid.size - 1)]
         if b <= a:
             return float(grid[i]), float(c2[i])
-        # Optimise the *offset* from tc_pred: scipy's bounded Brent uses a
-        # tolerance relative to |x|, which for a Julian date (~2.46e6) would be
-        # ~50 minutes and silently stop the refinement.
+        # Optimize the *offset* from tc_pred. The bounded Brent method of scipy uses a
+        # tolerance relative to |x|. For a Julian date (~2.46e6), this tolerance is
+        # approximately 50 minutes, and the refinement stops too early without an error.
         r = minimize_scalar(
             lambda u: self.prof.chi2(self.tc_pred + u, order),
             bounds=(a - self.tc_pred, b - self.tc_pred),
@@ -150,9 +158,12 @@ def _ingress_egress_zone(t: np.ndarray, tc: float, half: float, tau: float) -> n
 
 
 def _clip_outliers(search: _TimingSearch, tc: float, half: float, tau: float, cfg: FitConfig) -> float:
-    """Iteratively mask outliers (in place on the profile). Ingress/egress are
-    never clipped: they carry the timing information, and a slightly wrong
-    shape model leaves real structure there. Returns the refitted mid-time."""
+    """Mask outliers iteratively, in place on the profile.
+
+    The function never removes points in ingress or egress. These points contain
+    the timing information, and a small error in the shape model leaves real
+    structure there. Return the refitted mid-time.
+    """
     prof = search.prof
     for _ in range(cfg.clip_iterations):
         _, model, _, _ = prof.solve(tc, 1)
@@ -170,7 +181,7 @@ def _clip_outliers(search: _TimingSearch, tc: float, half: float, tau: float, cf
 def _choose_baseline_order(
     search: _TimingSearch, orders: Sequence[int], n_used: int
 ) -> tuple[int, float, float]:
-    """Pick the baseline polynomial order by BIC. Returns (order, tc, chi2_min)."""
+    """Select the baseline polynomial order by BIC. Return (order, tc, chi2_min)."""
     best: tuple[float, int, float, float] | None = None
     for order in orders:
         tc, c2 = search.best(order)
@@ -178,15 +189,15 @@ def _choose_baseline_order(
         if best is None or bic < best[0]:
             best = (bic, order, tc, c2)
     if best is None:
-        raise ValueError("no baseline orders configured")
+        raise ValueError("the configuration has no baseline orders")
     _, order, tc, chi2min = best
     return order, tc, chi2min
 
 
 def _profile_interval(prof: _Profile, tc: float, order: int, chi2min: float, duration: float) -> float:
-    """Half-width of the Delta-chi^2 = 1 interval (inf if it never closes)."""
+    """Half-width of the Delta-chi^2 = 1 interval. The value is inf if the interval does not close."""
 
-    def g(u: float) -> float:  # offset from the best fit keeps tolerances meaningful
+    def g(u: float) -> float:  # an offset from the best fit keeps the tolerances correct
         return prof.chi2(tc + u, order) - chi2min - 1.0
 
     reach = 0.5 * duration
@@ -249,9 +260,9 @@ def fit_transit(
     exptime_s: float = 120.0,
     cfg: FitConfig | None = None,
 ) -> TransitFit:
-    """Measure one transit's mid-time near ``tc_pred`` (all times BJD_TDB, days).
+    """Measure the mid-time of one transit near ``tc_pred``. All times are BJD_TDB, in days.
 
-    ``sigma_pred`` (the prior timing uncertainty) only sets the search range.
+    ``sigma_pred`` (the prior timing uncertainty) sets only the search range.
     """
     cfg = cfg or FitConfig()
     T14 = t14(shape, period)
@@ -270,7 +281,7 @@ def fit_transit(
     n_grid = int(np.clip(2 * reach / (T14 / 200), 41, 600))
     search = _TimingSearch(prof, np.linspace(tc_pred - reach, tc_pred + reach, n_grid), tc_pred, T14)
 
-    # 1) provisional fit with a linear baseline, then outlier clipping
+    # 1) first fit with a linear baseline, then outlier removal
     tc, _ = search.best(1)
     tc = _clip_outliers(search, tc, half, tau, cfg)
     n_clipped = int((~prof.mask).sum())
@@ -285,10 +296,10 @@ def fit_transit(
     sig_white = max(sig_profile, _likelihood_width(search.grid, search.chi2_grids[order]))
     resid = (f - model)[prof.mask]
     beta = beta_factor(resid, cadence, cfg.beta_bin_minutes)
-    # Quoted flux errors can be wrong in either direction (a real TESS sector of
-    # WASP-12 has FLUX_ERR twice the true scatter). With enough points the
-    # measured scatter is the better noise estimate, so rescale both ways;
-    # with few points only ever inflate.
+    # Quoted flux errors can be too large or too small. In a real TESS sector of
+    # WASP-12, FLUX_ERR is two times the true scatter. With enough points, the measured
+    # scatter is the better noise estimate, so rescale in the two directions. With
+    # few points, only increase the errors.
     scale = np.sqrt(chi2_red) if dof >= _MIN_DOF_FOR_RESCALE_DOWN else np.sqrt(max(chi2_red, 1.0))
     tc_err = sig_white * scale * beta
 

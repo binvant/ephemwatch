@@ -1,8 +1,10 @@
-"""Per-transit quality gates. A transit that fails any gate is stored (for the
-audit trail) but never used in an ephemeris fit.
+"""Quality gates for each transit.
 
-Each gate is a named predicate that returns True when the transit FAILS it,
-so adding a gate is one line in :data:`GATES`.
+The store keeps each transit that fails a gate, for the audit trail. An
+ephemeris fit never uses such a transit.
+
+Each gate is a named predicate. It returns True if the transit FAILS the gate.
+To add a gate, add one line to :data:`GATES`.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ def _depth_fails(fit: TransitFit, cfg: GateConfig) -> bool:
     return bool(abs(fit.depth_scale - 1.0) > tol)
 
 
-#: (reason, fails?) in the order reasons are reported.
+#: (reason, fails?) pairs, in the order of the reported reasons.
 GATES: tuple[tuple[str, Gate], ...] = (
     ("few_baseline_points_before", lambda f, c: f.n_pre < c.min_baseline_points_each_side),
     ("few_baseline_points_after", lambda f, c: f.n_post < c.min_baseline_points_each_side),
@@ -39,7 +41,7 @@ GATES: tuple[tuple[str, Gate], ...] = (
 
 
 def evaluate(fit: TransitFit, cfg: GateConfig | None = None) -> list[str]:
-    """Return the names of the failed gates (empty list = accepted)."""
+    """Return the names of the failed gates. An empty list means that the transit is accepted."""
     cfg = cfg or GateConfig()
     if not fit.ok:
         return [fit.error or "fit_failed"]

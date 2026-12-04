@@ -1,11 +1,11 @@
 """Live TESS data from MAST (SPOC 2-minute light curves).
 
-NOTE: this module needs network access to MAST and has NOT yet been exercised
-against the live archive (it was unreachable where the package was built and
-validated). The pipeline logic it feeds is fully tested through
+NOTE: This module must have network access to MAST. Nobody ran it against the
+live archive yet, because MAST was not reachable from the build environment.
+The tests for the pipeline after this module use
 :class:`~ephemwatch.sources.local.LocalSource` and
-:class:`~ephemwatch.sources.synthetic.SyntheticSource`, which implement the
-same :class:`~ephemwatch.sources.base.LightCurveSource` protocol.
+:class:`~ephemwatch.sources.synthetic.SyntheticSource`. These classes implement
+the same :class:`~ephemwatch.sources.base.LightCurveSource` protocol.
 """
 
 from __future__ import annotations
@@ -24,11 +24,13 @@ _QUERY_CHUNK = 400  # TIC IDs per MAST query
 
 
 def _optional(module: str) -> ModuleType:
-    """Import an optional dependency with an actionable error message."""
+    """Import an optional dependency. If it is not installed, raise an error that tells how to install it."""
     try:
         return importlib.import_module(module)
     except ImportError as ex:  # pragma: no cover - depends on environment
-        raise ImportError(f"{module} is required for live TESS data: pip install 'ephemwatch[mast]'") from ex
+        raise ImportError(
+            f"{module} is necessary for live TESS data. Install it: pip install 'ephemwatch[mast]'"
+        ) from ex
 
 
 def _observations() -> Any:
@@ -43,8 +45,8 @@ def _as_array(q: Any) -> np.ndarray:
 class MastSource:
     """SPOC light curves from MAST.
 
-    ``known_max`` is the highest sector already processed; probing for new
-    sectors starts after it, so a daily poll costs only a few queries.
+    ``known_max`` is the highest sector that the pipeline processed. The search for
+    new sectors starts after it, so a daily poll uses only a few queries.
     """
 
     name = "TESS-SPOC"
@@ -72,8 +74,10 @@ class MastSource:
         return bool(n > 0)
 
     def available_sectors(self) -> list[int]:
-        """All sectors up to the newest one with SPOC light curves on MAST.
-        A few missing sector numbers in a row are tolerated."""
+        """Return all sectors up to the newest sector with SPOC light curves on MAST.
+
+        The search does not stop at a few empty sector numbers in sequence.
+        """
         latest = self.known_max or (self.first_sector - 1)
         probe, misses = latest + 1, 0
         while misses < self.max_probe_ahead:
@@ -106,7 +110,7 @@ class MastSource:
         )
         if len(sr) == 0:
             return None
-        # quality_bitmask="default" already drops flagged cadences.
+        # quality_bitmask="default" removes the flagged cadences.
         lc = sr[0].download(flux_column="pdcsap_flux", quality_bitmask="default")
         return LightCurve(
             time=np.asarray(lc.time.value, float) + BTJD_OFFSET,  # SPOC TIME is BTJD (TDB)

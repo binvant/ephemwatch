@@ -1,5 +1,4 @@
-"""Turn validation results into summary numbers, figures and a self-contained
-HTML report.
+"""Make summary numbers, figures and a self-contained HTML report from the validation results.
 
 Usage:  python validation/make_report.py [--injection results/injection.json]
                                          [--real results/real.json]
@@ -88,7 +87,7 @@ def summarize_injection(inj: dict) -> dict:
     out["rejection_reasons"] = dict(reasons.most_common())
     out["accepted_pull_gt5_all"] = float(np.mean([abs(t["pull"]) > 5 for t in acc_all]))
     out["rejected_pull_gt5_all"] = float(np.mean([abs(t["pull"]) > 5 for t in rej_all])) if rej_all else None
-    # flare overlap: accepted vs rejected
+    # flare overlap: accepted and rejected transits
     fl = [t for r in R for t in r["transits"] if t["flare_in_window"]]
     out["flare_hit_transits"] = len(fl)
     out["flare_hit_accepted_pull_gt3"] = (
@@ -96,7 +95,7 @@ def summarize_injection(inj: dict) -> dict:
         if fl
         else None
     )
-    # decay detection vs expected significance
+    # decay detection as a function of the expected significance
     dec = [r for r in R if r["category"] == "decay" and "decay_expected_sigma" in r]
     bins = [(0, 3), (3, 5), (5, 10), (10, 1e9)]
     out["decay_detection"] = []
@@ -226,9 +225,9 @@ def figures(inj, real) -> dict:
     axes[0].hist(np.clip(p, -6, 6), bins=60, density=True, color=ACCENT, alpha=0.85)
     axes[0].plot(x, gauss, color=INK, lw=1.2)
     axes[0].set_title(
-        f"Per-transit timing error / quoted error\n{p.size:,} accepted simulated transits", fontsize=10
+        f"Timing error / quoted error for each transit\n{p.size:,} accepted simulated transits", fontsize=10
     )
-    axes[0].set_xlabel("pull (0 = perfect, width 1 = honest error bars)", fontsize=9)
+    axes[0].set_xlabel("pull (0 = perfect, width 1 = correct error bars)", fontsize=9)
     clean = [
         r for r in R if r["category"] in ("clean_with_history", "clean_catalog_only", "hard", "mislabel")
     ]
@@ -243,7 +242,7 @@ def figures(inj, real) -> dict:
     )
     axes[1].plot(x, gauss, color=INK, lw=1.2)
     axes[1].set_title(
-        "Prediction 2 years after last sector\n(simulated planets without decay/TTV)", fontsize=10
+        "Prediction 2 years after the last sector\n(simulated planets without decay or TTV)", fontsize=10
     )
     axes[1].set_xlabel("prediction error / quoted error", fontsize=9)
     axes[1].legend(fontsize=8, frameon=False)
@@ -266,7 +265,7 @@ def figures(inj, real) -> dict:
     )
     ax.axhline(0, color=INK, lw=0.8)
     ax.set_title(
-        "WASP-12 b, real TESS sectors 20 + 43: this pipeline minus Ivshina & Winn (2022), per transit",
+        "WASP-12 b, real TESS sectors 20 and 43: this pipeline minus Ivshina & Winn (2022), for each transit",
         fontsize=10,
     )
     ax.set_ylabel("difference (s)", fontsize=9)
@@ -286,14 +285,14 @@ def figures(inj, real) -> dict:
     zb, za = np.array(D["test_z_before"]), np.array(D["test_z_after"])
     axes[1].hist(np.clip(zb, -10, 10), bins=bins, color=GREY, alpha=0.6, label="raw errors")
     axes[1].hist(np.clip(za, -10, 10), bins=bins, color=ACCENT, alpha=0.75, label="calibrated error model")
-    axes[1].set_title(f"Held-out planets ({za.size}): error model applied", fontsize=10)
+    axes[1].set_title(f"Test planets ({za.size}): with the error model", fontsize=10)
     for a in axes:
         a.axvspan(-3, 3, color="#e9f1f7", zorder=0)
         a.set_xlabel("TESS offset / predicted uncertainty", fontsize=9)
         a.legend(fontsize=8, frameon=False, loc="upper left")
         _style(a)
     fig.suptitle(
-        "Real data: predict TESS transits from pre-TESS published times only (shaded = within 3 sigma)",
+        "Real data: TESS transits predicted from pre-TESS published times only (shaded = less than 3 sigma)",
         fontsize=10,
         y=1.02,
     )
@@ -309,7 +308,10 @@ def figures(inj, real) -> dict:
     axes[0].axvline(5, color=WARN, lw=1, ls="--")
     axes[0].set_xscale("log")
     axes[0].set_yticks([0, 1], ["not flagged", "flagged"])
-    axes[0].set_title("Simulated orbital decay: flagged vs\nsignificance the data could support", fontsize=10)
+    axes[0].set_title(
+        "Simulated orbital decay: flag rate as a function of\nthe significance that the data support",
+        fontsize=10,
+    )
     axes[0].set_xlabel("expected significance (sigma)", fontsize=9)
     tv = [r for r in R if r["category"] == "ttv"]
     axes[1].scatter(
@@ -320,7 +322,7 @@ def figures(inj, real) -> dict:
         color=ACCENT,
     )
     axes[1].set_yticks([0, 1], ["published\nunreviewed", "sent to\nreview"])
-    axes[1].set_title("Simulated TTVs: sent to human review\nvs amplitude", fontsize=10)
+    axes[1].set_title("Simulated TTVs: review rate as a function of\nthe amplitude", fontsize=10)
     axes[1].set_xlabel("TTV amplitude (min)", fontsize=9)
     for a in axes:
         _style(a)
@@ -393,65 +395,69 @@ def build_html(si, sr, figs) -> str:
     reasons = ", ".join(f"{k} ({v})" for k, v in list(si["rejection_reasons"].items())[:8])
     body = f"""
 <h1>ephemwatch validation report</h1>
-<p class="sub">Automated, event-driven refresh of transiting-exoplanet ephemerides from new TESS sectors.
-Simulation: {si["n_planets"]} planets with known truth. Real data: Ivshina &amp; Winn (2022) public database
-(8,667 transit times, 382 systems) and raw TESS light curves of WASP-12 b.</p>
+<p class="sub">Automatic, event-driven refresh of exoplanet transit ephemerides from new TESS sectors.
+Simulation: {si["n_planets"]} planets with known true transit times. Real data: the public database of
+Ivshina &amp; Winn (2022) (8,667 transit times, 382 systems) and raw TESS light curves of WASP-12 b.</p>
 <div class="kpi">{"".join(f"<div><b>{a}</b><span>{b}</span></div>" for a, b in kpi)}</div>
 
-<h2>1. Are the transit times and error bars honest? (simulation)</h2>
+<h2>1. Are the transit times and the error bars correct? (simulation)</h2>
 <img src="data:image/png;base64,{figs["pulls"]}">
 <table><tr><th>category</th><th>planets</th><th>transits accepted</th><th>timing pull width</th><th>|pull|&gt;5</th>
 <th>2-yr prediction pull width</th><th>prediction |pull|&gt;3</th><th>prediction error, pipeline / catalog (min)</th><th>sent to review</th></tr>{rows}</table>
-<p class="note">Pull = (measured &minus; true) / quoted error; width 1.0 means error bars are honest. Most common rejection reasons: {reasons}.
-Decay and TTV planets are expected to have large prediction pulls: a straight-line ephemeris cannot predict them, which is why they are routed to review.</p>
+<p class="note">Pull = (measured &minus; true) / quoted error. A width of 1.0 means that the error bars are correct.
+The most frequent rejection reasons: {reasons}. As expected, decay and TTV planets have large prediction pulls.
+A straight-line ephemeris cannot predict them, so the pipeline sends them to review.</p>
 
 <h2>2. Real TESS data: WASP-12 b</h2>
 <img src="data:image/png;base64,{figs["wasp12"]}">
-<p>Both raw TESS sectors went through the full pipeline (shape fit, per-transit timing, quality gates, ephemeris update).
-{w["n_matched_accepted"]}/{w["n_iw"]} of Ivshina &amp; Winn's transits recovered; mean difference {w["diff_mean_s"]:+.1f} s, scatter {w["diff_std_s"]:.1f} s,
-median error bars {w["median_err_ours_s"]:.0f} s (ours) vs {w["median_err_iw_s"]:.0f} s (theirs). With {w["n_used"]} transit times over
-{w["span_years"]:.1f} years, the pipeline found orbital decay of {w["dpdt_ms_per_yr"]:.1f} &plusmn; {w["dpdt_err_ms_per_yr"]:.1f} ms/yr and
-<b>{w["status"]}</b> the update for human review instead of publishing a drifting straight-line ephemeris.</p>
+<p>The full pipeline processed the two raw TESS sectors (shape fit, transit timing, quality gates, ephemeris update).
+It found {w["n_matched_accepted"]} of the {w["n_iw"]} transits of Ivshina &amp; Winn. Mean difference: {w["diff_mean_s"]:+.1f} s. Scatter: {w["diff_std_s"]:.1f} s.
+Median error bars: {w["median_err_ours_s"]:.0f} s (ours) and {w["median_err_iw_s"]:.0f} s (theirs).</p>
+<p>With {w["n_used"]} transit times in
+{w["span_years"]:.1f} years, the pipeline measured an orbital decay of {w["dpdt_ms_per_yr"]:.1f} &plusmn; {w["dpdt_err_ms_per_yr"]:.1f} ms/yr.
+The pipeline <b>{w["status"]}</b> the update for review. It did not publish a straight-line ephemeris, because that ephemeris becomes less accurate each year.</p>
 <table><tr><th>flag</th><th>severity</th><th>message</th></tr>{"".join(f"<tr><td>{f['code']}</td><td>{f['severity']}</td><td class='note'>{f['message']}</td></tr>" for f in sr["wasp12_flags"])}</table>
 
 <h2>3. Real data: all 382 systems</h2>
-<p>{db["planets_fitted"]} systems fitted with 0 crashes ({db["errors"]} errors). Against Ivshina &amp; Winn's ephemerides:
-median difference {db["median_abs_pred_diff_s"]:.1f} s at the latest epoch, {db["frac_within_1sigma"]:.1%} within 1&sigma;,
-{db["frac_within_3sigma"]:.1%} within 3&sigma;; epoch numbering identical for {db["epoch_numbering_consistent"]}/{db["compared_with_iw"]}.
-Time-system labels seen: {", ".join(f"{k} ({v})" for k, v in db["label_stats"].items())}.</p>
+<p>The pipeline fitted {db["planets_fitted"]} systems with 0 crashes ({db["errors"]} errors). Comparison with the ephemerides of Ivshina &amp; Winn:
+the median difference is {db["median_abs_pred_diff_s"]:.1f} s at the latest epoch. {db["frac_within_1sigma"]:.1%} agree to 1&sigma;, and
+{db["frac_within_3sigma"]:.1%} agree to 3&sigma;. The epoch numbers are the same for {db["epoch_numbering_consistent"]} of {db["compared_with_iw"]}.
+Time-system labels in the data: {", ".join(f"{k} ({v})" for k, v in db["label_stats"].items())}.</p>
 <p><b>Review queue on real data ({db["review_or_block_planets"]} planets):</b></p>
 <table><tr><th>planet</th><th>flags</th><th>evidence</th></tr>{flagged}</table>
-<p class="note">Known real physics among the flags: WASP-12 b (orbital decay), Kepler-448 b (TTVs from a non-transiting companion,
-Masuda 2017) and WASP-148 b (TTVs of about 15 minutes from WASP-148 c, H&eacute;brard et al. 2020). WASP-161 b's published ephemeris is
-known to be off by about 3.4 hours (Shan et al. 2023). HATS-47/48/72 are held because their catalog entries list reference-time
-uncertainties of 8 to 45 days (almost certainly a units error), so the pipeline refuses to count orbits until a person fixes the entry.
-Planets held for "insufficient data" have too few usable times for a fit.</p>
+<p class="note">Some flags show known real physics. WASP-12 b has orbital decay. Kepler-448 b has TTVs from a non-transiting companion
+(Masuda 2017). WASP-148 b has TTVs of approximately 15 minutes from WASP-148 c (H&eacute;brard et al. 2020).</p>
+<p class="note">The published ephemeris of WASP-161 b is wrong by approximately 3.4 hours (Shan et al. 2023).
+The catalog entries of HATS-47, HATS-48 and HATS-72 give reference-time uncertainties of 8 to 45 days. This is almost certainly a units error.
+The pipeline holds these planets for this reason, and it does not count orbits until a person corrects the entry.
+Planets with the "insufficient data" flag do not have enough usable times for a fit.</p>
 
-<h2>4. Real data: are predictions honest? (and the fix)</h2>
+<h2>4. Real data: are the predictions correct? (and the correction)</h2>
 <img src="data:image/png;base64,{figs["forward"]}">
-<p>Fitting only pre-TESS published times and predicting the TESS transits exposes that published uncertainties are optimistic:
-naive fit {sr["forward_raw_errors"]["naive"]["frac_gt3"]:.0%} of planets off by &gt;3&sigma;, pipeline with raw errors
-{sr["forward_raw_errors"]["pipeline"]["frac_gt3"]:.0%}. An error model for published timings
-(err &rarr; &radic;(({lm["chosen"]["scale"]}&times;err)&sup2; + {lm["chosen"]["floor_s"]:.0f} s&sup2;)) was chosen on half of the planets and
-checked on the other half: &gt;3&sigma; misses {lm["test_before"]["frac_gt3"]:.0%} &rarr; {lm["test_after"]["frac_gt3"]:.0%},
-pull width {lm["test_before"]["robust_std"]:.2f} &rarr; {lm["test_after"]["robust_std"]:.2f} ({lm["test_after"]["n"]} held-out planets). This is now the default.</p>
+<p>A fit of only the pre-TESS published times predicted the TESS transits. The result shows that the published uncertainties are too small.
+With the naive fit, {sr["forward_raw_errors"]["naive"]["frac_gt3"]:.0%} of the planets are off by more than 3&sigma;. With the pipeline and the raw errors,
+{sr["forward_raw_errors"]["pipeline"]["frac_gt3"]:.0%} are off by more than 3&sigma;.</p>
+<p>The error model for published timings is
+err &rarr; &radic;(({lm["chosen"]["scale"]}&times;err)&sup2; + {lm["chosen"]["floor_s"]:.0f} s&sup2;). Its calibration used one half of the planets, and its test used the other half.
+Misses of more than 3&sigma;: {lm["test_before"]["frac_gt3"]:.0%} &rarr; {lm["test_after"]["frac_gt3"]:.0%}.
+Pull width: {lm["test_before"]["robust_std"]:.2f} &rarr; {lm["test_after"]["robust_std"]:.2f} ({lm["test_after"]["n"]} test planets). This model is now the default.</p>
 
 <h2>5. Anomaly detection (simulation)</h2>
 <img src="data:image/png;base64,{figs["detection"]}">
-<table><tr><th>decay: significance the data supports</th><th>n</th><th>period_change flag</th><th>any review</th></tr>{dec}</table>
+<table><tr><th>decay: significance that the data support</th><th>n</th><th>period_change flag</th><th>any review</th></tr>{dec}</table>
 <table><tr><th>TTV amplitude (min)</th><th>n</th><th>any review</th><th>periodic_ttv flag</th></tr>{ttv}</table>
-<p class="note">The decay estimate itself is unbiased (pull median {si["decay_rate_pull_median"]:+.2f}, width {si["decay_rate_pull_robust_std"]:.2f});
-the pipeline only claims it above 5&sigma;. Weak signals are published as straight-line ephemerides with honest (inflated) errors.</p>
+<p class="note">The decay-rate estimate has no bias (pull median {si["decay_rate_pull_median"]:+.2f}, width {si["decay_rate_pull_robust_std"]:.2f}).
+The pipeline reports decay only above 5&sigma;. For a weak signal, the pipeline publishes a straight-line ephemeris with larger, correct errors.</p>
 
 <h2>6. Limitations</h2>
 <ul>
-<li>The live MAST connector (<code>sources/mast.py</code>) could not be exercised: MAST was unreachable from the build environment.
-Everything downstream of it is tested through identical interfaces (local FITS, simulation).</li>
-<li>Only two raw real TESS sectors (WASP-12 b) were available; the other real-data tests start from published transit times.</li>
-<li>The published-timing error model is calibrated on ~100 planets; recalibrate as more data arrive.</li>
-<li>Circular orbits only; eccentric planets and FFI (200/600/1800 s) cadences need further validation.</li>
-<li>A time-system mislabel in a single paper is usually undetectable from timing alone; it is also usually too small to matter after
-the error model above.</li>
+<li>Nobody ran the live MAST connector (<code>sources/mast.py</code>) yet, because MAST was not reachable from the build environment.
+The tests examine all code after the connector through the same interfaces (local FITS, simulation).</li>
+<li>Only two raw TESS sectors (WASP-12 b) were available. The other real-data tests start from published transit times.</li>
+<li>The error model for published timings comes from approximately 100 planets. Calibrate it again when more data are available.</li>
+<li>The model uses circular orbits only. The tests do not cover eccentric planets and FFI cadences (200, 600 and 1800 s) yet.</li>
+<li>If one paper has an incorrect time-system label, the timings alone usually cannot show it.
+After the error model above, the effect is usually too small to change the result.</li>
 </ul>
 """
     return HTML.format(body=body)

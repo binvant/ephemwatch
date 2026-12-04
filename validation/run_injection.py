@@ -1,15 +1,15 @@
-"""Injection-recovery validation on a simulated planet population.
+"""Injection-recovery tests on a simulated planet population.
 
-Each simulated planet gets discovery-era timings (in mixed time systems), a
-catalog ephemeris derived from them, and 2-4 TESS sectors spread over 1-8
-years. The full event-driven pipeline then runs sector by sector, exactly as
-it would on live data. Because the true transit times are known we measure:
+Each simulated planet has discovery-era timings in mixed time systems and a
+catalog ephemeris from these timings. It also has 2 to 4 TESS sectors in a
+period of 1 to 8 years. The full event-driven pipeline processes the sectors one by one, as with
+live data. Because the true transit times are known, the script measures:
 
-  * per-transit accuracy and error-bar calibration (pulls)
-  * what the quality gates reject, and whether accepted transits are safe
-  * forward-prediction accuracy/calibration of the published ephemeris
-  * anomaly-flag detection rates (decay, TTV, time-system mislabel) and
-    false-alarm rates on clean planets
+  * the accuracy of each transit time and the calibration of its error bar (pulls)
+  * the transits that the quality gates reject, and if the accepted transits are safe
+  * the accuracy and calibration of the published ephemeris for later predictions
+  * the detection rates of the anomaly flags (decay, TTV, incorrect time-system
+    label) and the false-alarm rates on clean planets
 
 Usage:  python validation/run_injection.py [--n-scale 1.0] [--seed 42]
 """
@@ -103,7 +103,7 @@ def run_one(args):
     if category != "clean_catalog_only":
         store.add_timings(history_measurements(cat, rows))
     src = SyntheticSource([tr], seed=seed)
-    # Simulated papers report honest errors, so no literature-error inflation here.
+    # Simulated papers give correct errors, so do not increase the literature errors here.
     cfg = Config(ephemeris=EphemerisConfig(literature_error_scale=1.0, literature_error_floor_s=0.0))
     pipe = Pipeline(store, src, cfg)
     t_start = time.time()

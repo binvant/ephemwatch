@@ -1,8 +1,8 @@
-"""The interface every light-curve source implements.
+"""The interface that each light-curve source implements.
 
-The pipeline depends only on this protocol, so it cannot tell live TESS data
-(:mod:`.mast`) from local files (:mod:`.local`) or simulations
-(:mod:`.synthetic`). That is what makes the whole pipeline testable offline.
+The pipeline uses only this protocol, so it does not know if its data come from
+live TESS (:mod:`.mast`), local files (:mod:`.local`) or simulations
+(:mod:`.synthetic`). Because of this, the tests can run the full pipeline offline.
 """
 
 from __future__ import annotations
@@ -15,13 +15,13 @@ from ..models import LightCurve, Planet
 
 @runtime_checkable
 class LightCurveSource(Protocol):
-    """A provider of per-sector light curves."""
+    """A provider of light curves, one for each sector."""
 
-    #: Recorded as the ``source`` of every timing measured from this provider.
+    #: The ``source`` value of each timing that the pipeline measures from this provider.
     name: str
 
     def available_sectors(self) -> list[int]:
-        """Sectors for which data can be requested now."""
+        """Sectors that have data available now."""
         ...
 
     def targets_in_sector(self, sector: int, planets: Sequence[Planet]) -> list[Planet]:
@@ -29,7 +29,7 @@ class LightCurveSource(Protocol):
         ...
 
     def get_lightcurve(self, planet: Planet, sector: int) -> LightCurve | None:
-        """Light curve with times in BJD_TDB, or None if unavailable."""
+        """Light curve with times in BJD_TDB, or None if there is no light curve."""
         ...
 
 

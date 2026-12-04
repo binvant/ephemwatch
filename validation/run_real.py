@@ -1,18 +1,19 @@
-"""Validation on real data from Ivshina & Winn (2022, ApJS 259, 62),
-https://github.com/transit-timing/tt (database tables + two raw TESS sectors
+"""Tests on real data from Ivshina & Winn (2022, ApJS 259, 62),
+https://github.com/transit-timing/tt (database tables and two raw TESS sectors
 of WASP-12).
 
 Test A  WASP-12 b raw light curves (TESS sectors 20 and 43) through the full
-        pipeline, with published literature timings ingested first.
-        - per-transit times compared one-to-one with Ivshina & Winn's
-        - orbital decay must be flagged; dP/dt compared with the literature
-Test B  Ephemeris stage on all 382 systems (8,667 real transit times):
-        - agreement with Ivshina & Winn's ephemerides
-        - epoch numbering agreement
-        - what gets flagged (= the human review load)
-Test C  Forward prediction on real data: fit only the pre-TESS literature
-        times, predict the TESS transits, and check the error bars are honest.
-        Compared with a naive weighted fit (no jitter, no outlier handling).
+        pipeline. The script ingests the published literature timings first.
+        - compare each transit time with the value from Ivshina & Winn
+        - the orbital decay must have a flag. Compare dP/dt with the literature.
+Test B  The ephemeris stage on all 382 systems (8,667 real transit times):
+        - agreement with the ephemerides of Ivshina & Winn
+        - agreement of the epoch numbers
+        - the flagged planets (this is the load on the review queue)
+Test C  Forward prediction on real data: fit only the pre-TESS literature times,
+        predict the TESS transits, and make sure that the error bars are correct.
+        Compare with a naive weighted fit (no jitter, no outlier removal).
+Test D  Calibrate the error model for published timings (see config.py).
 
 Usage:  python -I validation/run_real.py --tt /path/to/transit-timing/tt
 """
@@ -85,7 +86,7 @@ def check_wasp12(tt_dir: str, planets: dict, t4: pd.DataFrame) -> dict:
     diffs = np.array([m["diff_s"] for m in acc])
     res = pipe.last_update["WASP-012"]
     if res.fit is None:
-        raise RuntimeError("WASP-12 update produced no fit")
+        raise RuntimeError("the WASP-12 update did not make a fit")
     rate, rate_err = res.quadratic.dpdt_ms_per_yr() if res.quadratic is not None else (np.nan, np.nan)
     store.close()
     return {
@@ -141,7 +142,7 @@ def check_database(planets: dict, t4: pd.DataFrame, t3: pd.DataFrame) -> dict:
         pipe = Pipeline(store, NullSource())
         try:
             res = pipe.update_ephemeris(name, "real-db")
-        except Exception as ex:  # record, never hide
+        except Exception as ex:  # record the failure. Do not hide it.
             out.append({"planet": name, "error": f"{type(ex).__name__}: {ex}"})
             continue
         finally:
@@ -176,7 +177,7 @@ def check_database(planets: dict, t4: pd.DataFrame, t3: pd.DataFrame) -> dict:
                         "period_err_ratio": fit.period_err / Pe_iw,
                     }
                 )
-                # epoch numbering vs Ivshina & Winn's orbit numbers
+                # our epoch numbers compared with the orbit numbers of Ivshina & Winn
                 d = t4[t4.System == name]
                 iw_orbit = {round(t * DAY): int(o) for t, o in zip(d.T_mid, d["Orbit number"], strict=True)}
                 diffs = set()
@@ -196,9 +197,11 @@ def check_database(planets: dict, t4: pd.DataFrame, t3: pd.DataFrame) -> dict:
 
 # --------------------------------------------------------------------------- C
 def _literature_only_fit(p, t4: pd.DataFrame, name: str, scale: float = 1.0, floor_s: float = 0.0):
-    """Fit only the pre-TESS published times (errors inflated as
-    sqrt((scale*err)^2 + floor^2)). Returns (robust fit, naive fit, t_lit,
-    TESS times, TESS errors) or None if there is not enough data."""
+    """Fit only the pre-TESS published times, with errors increased to sqrt((scale*err)^2 + floor^2).
+
+    Return (robust fit, naive fit, t_lit, TESS times, TESS errors), or None if there
+    are not enough data.
+    """
     d = t4[t4.System == name]
     tess = d[d.Reference == "This work"]
     ok = [m for m in normalise_timings(p, literature_rows(t4, name)) if m.accepted]
@@ -275,8 +278,10 @@ def _summary(z):
 
 
 def check_literature_error_model(planets, t4) -> dict:
-    """Calibrate an error model for published timings on half of the planets
-    (split by name hash), then check it on the other half."""
+    """Calibrate an error model for published timings on one half of the planets.
+
+    A hash of the name splits the planets. Then test the model on the other half.
+    """
     names = sorted(n for n in planets if (t4.System == n).any())
     train = [n for n in names if zlib.crc32(n.encode()) % 2 == 0]
     test = [n for n in names if zlib.crc32(n.encode()) % 2 == 1]
@@ -285,7 +290,7 @@ def check_literature_error_model(planets, t4) -> dict:
         for floor in (0.0, 30.0, 60.0, 90.0, 120.0):
             s = _summary(_forward_z(planets, t4, train, scale, floor))
             grid.append({"scale": scale, "floor_s": floor, **s})
-    # smallest inflation whose training calibration is acceptable
+    # the smallest increase that gives an acceptable calibration on the training half
     ok = [g for g in grid if g["robust_std"] <= 1.1 and g["frac_gt3"] <= 0.05]
     best = (
         min(ok, key=lambda g: g["scale"] ** 2 + (g["floor_s"] / 60) ** 2)
@@ -308,7 +313,7 @@ def check_literature_error_model(planets, t4) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tt", required=True, help="path to a checkout of transit-timing/tt")
+    ap.add_argument("--tt", required=True, help="path to a local clone of transit-timing/tt")
     ap.add_argument("--out", default=os.path.join(os.getcwd(), "validation", "results", "real.json"))
     a = ap.parse_args()
     db = os.path.join(a.tt, "3_database")

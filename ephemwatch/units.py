@@ -1,4 +1,4 @@
-"""Unit constants used across the package (all internal times are in days)."""
+"""Unit constants for the package. All internal times are in days."""
 
 from __future__ import annotations
 

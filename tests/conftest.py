@@ -22,7 +22,7 @@ class Sim:
 
 @pytest.fixture
 def make_sim() -> Iterator[Callable[..., Sim]]:
-    """Factory for a simulated planet already loaded into an in-memory store."""
+    """Factory: a simulated planet in an in-memory store."""
     stores: list[Store] = []
 
     def _make(seed: int = 1, sectors: tuple[int, ...] = (5, 32, 60), with_history: bool = True) -> Sim:
@@ -53,6 +53,6 @@ def make_sim() -> Iterator[Callable[..., Sim]]:
 
 @pytest.fixture
 def store() -> Iterator[Store]:
-    """An empty in-memory store, closed after the test."""
+    """An empty in-memory store. The fixture closes it after the test."""
     with Store() as st:
         yield st
