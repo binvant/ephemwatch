@@ -123,7 +123,7 @@ class Pipeline:
     def retry_failed(self) -> list[SectorReport]:
         """Process again each planet that failed in a sector that is processed.
 
-        A planet and sector get no more attempts after ``cfg.max_planet_attempts``
+        A planet and sector have no more attempts after ``cfg.max_planet_attempts``
         failures. Their errors stay in the review queue for a person.
         """
         todo: dict[int, set[str]] = {}

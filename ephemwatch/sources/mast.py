@@ -26,7 +26,8 @@ _SECTOR_DAYS = 27.4  # mean length of a sector
 _RELEASE_LAG_SECTORS = 3  # SPOC light curves come to MAST some weeks after a sector ends
 _UNIX_EPOCH_JD = 2440587.5
 # Names of exception classes for network faults that can go away when you try again.
-# astroquery.exceptions.TimeoutError is not the builtin TimeoutError, so the check uses names.
+# astroquery.exceptions.TimeoutError is not the builtin TimeoutError. Because of this,
+# the check uses names.
 _TRANSIENT_NAMES = {
     "TimeoutError",
     "ConnectionError",
