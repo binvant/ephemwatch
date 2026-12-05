@@ -67,7 +67,11 @@ def cmd_process(store: Store, args: argparse.Namespace) -> int:
     print(json.dumps([asdict(r) for r in reports], indent=1))
     if pipe.pending_sectors:
         print(f"{len(pipe.pending_sectors)} sectors are left for the next poll")
-    return 1 if any(r.errors for r in reports) else 0
+    errors = sum(r.errors for r in reports)
+    if errors:
+        print(f"{errors} planet errors. They are in the review queue, and the next poll tries them again.")
+    # Planet errors do not fail the command. A sector that stays open is a fault for a person.
+    return 1 if any(not r.complete for r in reports) else 0
 
 
 def cmd_publish(store: Store, args: argparse.Namespace) -> int:

@@ -8,11 +8,12 @@ the light curves agree with the reference files of Ivshina & Winn (2022).
 from __future__ import annotations
 
 import importlib
+import logging
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from types import ModuleType
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 
@@ -24,6 +25,69 @@ _SECTOR_1_START_JD = 2458324.5  # 2018-07-25, the start of TESS sector 1
 _SECTOR_DAYS = 27.4  # mean length of a sector
 _RELEASE_LAG_SECTORS = 3  # SPOC light curves come to MAST some weeks after a sector ends
 _UNIX_EPOCH_JD = 2440587.5
+# Names of exception classes for network faults that can go away when you try again.
+# astroquery.exceptions.TimeoutError is not the builtin TimeoutError, so the check uses names.
+_TRANSIENT_NAMES = {
+    "TimeoutError",
+    "ConnectionError",
+    "ProtocolError",
+    "RemoteDisconnected",
+    "ReadTimeout",
+    "ConnectTimeout",
+    "ChunkedEncodingError",
+}
+
+log = logging.getLogger(__name__)
+T = TypeVar("T")
+
+
+class MastDownloadError(ConnectionError):
+    """MAST did not complete a download. The next attempt can succeed."""
+
+
+def is_transient(ex: BaseException) -> bool:
+    """Return True for a network fault that can go away when you try again.
+
+    The function also examines the chained causes of the exception, and HTTP status
+    codes of 500 or more.
+    """
+    e: BaseException | None = ex
+    for _ in range(5):
+        if e is None:
+            return False
+        if isinstance(e, ConnectionError | TimeoutError):
+            return True
+        if any(c.__name__ in _TRANSIENT_NAMES for c in type(e).__mro__):
+            return True
+        if getattr(getattr(e, "response", None), "status_code", 0) >= 500:
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
+def with_retries(
+    fn: Callable[..., T],
+    *args: Any,
+    attempts: int = 3,
+    delay_s: float = 15.0,
+    sleep: Callable[[float], None] = time.sleep,
+    **kwargs: Any,
+) -> T:
+    """Call ``fn``. If it fails with a transient network fault, call it again.
+
+    The wait before each new attempt is ``delay_s``, then 4 times longer each time.
+    Other exceptions, and the fault of the last attempt, go to the caller.
+    """
+    for i in range(attempts):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as ex:
+            if i == attempts - 1 or not is_transient(ex):
+                raise
+            wait = delay_s * 4**i
+            log.warning("%s: %s. Attempt %d of %d in %.0f s.", type(ex).__name__, ex, i + 2, attempts, wait)
+            sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def estimate_latest_sector(now_jd: float) -> int:
@@ -65,18 +129,26 @@ class MastSource:
         exptime: int = 120,
         first_sector: int = 1,
         max_probe_ahead: int = 4,
+        *,
         known_max: int | None = None,
         now_jd: float | None = None,
+        retries: int = 3,
+        retry_delay_s: float = 15.0,
     ):
         self.exptime = exptime
         self.first_sector = first_sector
         self.max_probe_ahead = max_probe_ahead
         self.known_max = known_max
         self.now_jd = now_jd
+        self.retries = retries
+        self.retry_delay_s = retry_delay_s
 
-    @staticmethod
-    def _sector_has_data(sector: int) -> bool:
-        n = _observations().query_criteria_count(
+    def _retry(self, fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+        return with_retries(fn, *args, attempts=self.retries, delay_s=self.retry_delay_s, **kwargs)
+
+    def _sector_has_data(self, sector: int) -> bool:
+        n = self._retry(
+            _observations().query_criteria_count,
             obs_collection="TESS",
             provenance_name="SPOC",
             dataproduct_type="timeseries",
@@ -120,7 +192,8 @@ class MastSource:
         tics = list(by_tic)
         found: set[str] = set()
         for i in range(0, len(tics), _QUERY_CHUNK):
-            obs = _observations().query_criteria(
+            obs = self._retry(
+                _observations().query_criteria,
                 obs_collection="TESS",
                 provenance_name="SPOC",
                 dataproduct_type="timeseries",
@@ -131,6 +204,9 @@ class MastSource:
         return [by_tic[t] for t in tics if t in found]
 
     def get_lightcurve(self, planet: Planet, sector: int) -> LightCurve | None:
+        return self._retry(self._get_lightcurve_once, planet, sector)
+
+    def _get_lightcurve_once(self, planet: Planet, sector: int) -> LightCurve | None:
         lk = _optional("lightkurve")
         sr = lk.search_lightcurve(
             f"TIC {planet.tic}", mission="TESS", author="SPOC", sector=sector, exptime=self.exptime
@@ -144,7 +220,7 @@ class MastSource:
         with tempfile.TemporaryDirectory(prefix="ephemwatch-") as tmp:
             got = _observations().download_products(row, mrp_only=False, download_dir=tmp)[0]
             if got["Status"] != "COMPLETE":
-                raise RuntimeError(f"MAST download of {row['dataURI'][0]} failed: {got['Message']}")
+                raise MastDownloadError(f"MAST download of {row['dataURI'][0]} failed: {got['Message']}")
             # quality_bitmask="default" removes the flagged cadences.
             lc = lk.read(got["Local Path"], flux_column="pdcsap_flux", quality_bitmask="default")
             return LightCurve(

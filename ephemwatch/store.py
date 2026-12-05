@@ -404,6 +404,15 @@ class Store:
         with self.db:
             self.db.execute("UPDATE review_queue SET resolved=1 WHERE id=?", (item_id,))
 
+    def open_pipeline_errors(self) -> dict[tuple[str, int], int]:
+        """Return the number of open pipeline errors for each (planet, sector)."""
+        rows = self.db.execute(
+            "SELECT planet, json_extract(evidence, '$.sector') AS sector, COUNT(*) AS n FROM review_queue "
+            "WHERE resolved=0 AND code=? AND sector IS NOT NULL GROUP BY planet, sector",
+            (str(FlagCode.PIPELINE_ERROR),),
+        )
+        return {(r["planet"], int(r["sector"])): int(r["n"]) for r in rows}
+
     def resolve_pipeline_errors(self, planet: str, sector: int) -> int:
         """Resolve the open pipeline errors of ``planet`` in ``sector``. Return their number."""
         with self.db:

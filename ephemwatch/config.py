@@ -85,3 +85,6 @@ class Config:
     # If more than this fraction of the planets in a sector fail, the sector stays open,
     # and the next poll processes it again. Many failures usually mean an archive fault.
     max_sector_error_fraction: float = 0.2
+    # A later poll processes a failed planet and sector again, up to this number of
+    # attempts. After that, the error stays in the review queue for a person.
+    max_planet_attempts: int = 3

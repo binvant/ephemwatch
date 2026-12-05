@@ -120,3 +120,26 @@ def test_parallel_downloads_give_the_same_result(make_sim):
         Pipeline(sim.store, sim.source, Config(download_workers=workers)).poll()
         results.append([(m.tc, m.tc_err, m.accepted) for m in sim.store.timings("SIM", accepted_only=False)])
     assert results[0] == results[1]
+
+
+def test_failed_planets_are_tried_again_up_to_a_limit(make_sim):
+    sim = make_sim()
+
+    class Broken(SyntheticSource):
+        def get_lightcurve(self, planet, sector):
+            raise ConnectionError("temporary archive fault")
+
+    cfg = Config(max_sector_error_fraction=1.0)  # the sector is done, but the planet failed
+    broken = Pipeline(sim.store, Broken([sim.truth]), cfg)
+    broken.process_sector(5)
+    assert sim.store.is_processed(5, sim.source.name)
+    assert [r.retry for r in broken.retry_failed()] == [True]  # second attempt, fails again
+    assert len(broken.retry_failed()) == 1  # third attempt
+    assert broken.retry_failed() == []  # no more attempts. A person examines the errors.
+    assert sim.store.open_pipeline_errors() == {("SIM", 5): 3}
+
+    sim2 = make_sim()
+    Pipeline(sim2.store, Broken([sim2.truth]), cfg).process_sector(5)
+    reports = Pipeline(sim2.store, sim2.source, cfg).poll()
+    assert [(r.sector, r.retry) for r in reports] == [(5, True), (32, False), (60, False)]
+    assert sim2.store.open_pipeline_errors() == {}

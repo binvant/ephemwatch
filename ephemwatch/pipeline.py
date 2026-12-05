@@ -66,6 +66,7 @@ class SectorReport:
     runtime_s: float = 0.0
     download_s: float = 0.0
     complete: bool = True
+    retry: bool = False  # True if the report is for a new attempt on failed planets
 
 
 @dataclass
@@ -92,10 +93,12 @@ class Pipeline:
     def poll(self, max_sectors: int | None = None, time_budget_s: float | None = None) -> list[SectorReport]:
         """Process each available sector that the pipeline did not process before.
 
-        The pipeline processes the sectors in time order. It does not start a new sector
-        after ``max_sectors`` sectors, or after ``time_budget_s`` seconds. The next poll
-        continues with the sectors that are left (see :attr:`pending_sectors`).
+        First, the poll tries again the planets that failed in earlier polls (see
+        :meth:`retry_failed`). Then it processes the new sectors in time order. It does not
+        start a new sector after ``max_sectors`` sectors, or after ``time_budget_s`` seconds.
+        The next poll continues with the sectors that are left (see :attr:`pending_sectors`).
         """
+        retries = self.retry_failed()
         todo = [
             s
             for s in sorted(self.source.available_sectors())
@@ -115,23 +118,43 @@ class Pipeline:
             self.pending_sectors = []
         if self.pending_sectors:
             log.info("%d sectors are left for the next poll", len(self.pending_sectors))
-        return reports
+        return retries + reports
 
-    def process_sector(self, sector: int) -> SectorReport:
+    def retry_failed(self) -> list[SectorReport]:
+        """Process again each planet that failed in a sector that is processed.
+
+        A planet and sector get no more attempts after ``cfg.max_planet_attempts``
+        failures. Their errors stay in the review queue for a person.
+        """
+        todo: dict[int, set[str]] = {}
+        for (planet, sector), n in self.store.open_pipeline_errors().items():
+            if n < self.cfg.max_planet_attempts and self.store.is_processed(sector, self.source.name):
+                todo.setdefault(sector, set()).add(planet)
+        if todo:
+            log.info("try again: %d planets in %d sectors", sum(map(len, todo.values())), len(todo))
+        return [self.process_sector(s, only=names) for s, names in sorted(todo.items())]
+
+    def process_sector(self, sector: int, only: set[str] | None = None) -> SectorReport:
         """Measure and update each catalog planet in ``sector``.
 
         Parallel threads download the light curves, and the fits run one by one in
         this thread. ``download_s`` in the report is the time that the fits waited
-        for downloads.
+        for downloads. With ``only``, the pipeline processes only these planets, and
+        it does not change the processed status of the sector.
         """
         start = time.monotonic()
-        targets = self.source.targets_in_sector(sector, self.store.list_planets())
-        report = SectorReport(sector=sector, planets=len(targets))
+        planets = self.store.list_planets()
+        if only is not None:
+            planets = [p for p in planets if p.name in only]
+        targets = self.source.targets_in_sector(sector, planets)
+        report = SectorReport(sector=sector, planets=len(targets), retry=only is not None)
         with ThreadPoolExecutor(max_workers=max(1, self.cfg.download_workers)) as pool:
             downloads = [pool.submit(self.source.get_lightcurve, p, sector) for p in targets]
             for p, download in zip(targets, downloads, strict=True):
                 self._process_planet(p, sector, download, report)
-        if report.errors > self.cfg.max_sector_error_fraction * len(targets):
+        if only is not None:
+            pass
+        elif report.errors > self.cfg.max_sector_error_fraction * len(targets):
             report.complete = False
             log.error(
                 "sector %s: %d of %d planets failed. The next poll tries again.",
