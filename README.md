@@ -126,9 +126,10 @@ time each month.
 MAST sometimes closes a connection or does not reply in time. ephemwatch tries each MAST request
 three times, with a longer wait each time. If a planet still fails, the next run tries it again, up
 to three runs. After that, the error stays in the review queue. If more than 20% of the planets in a
-sector fail, the sector stays open, and the next run tries the full sector again. A run fails only if
-a sector stays open. To start again from the catalog, start the workflow manually with `start_over`
-set to `yes`.
+sector fail, the sector stays open, and the next run tries the full sector again. If MAST is not
+available for a full run, the run stops without an error, and the next run continues. A run fails
+only if a sector stays open, or if four runs in sequence cannot reach MAST. To start again from the
+catalog, start the workflow manually with `start_over` set to `yes`.
 
 ## Results on real data
 

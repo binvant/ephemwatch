@@ -16,10 +16,11 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 
+from .config import Config
 from .pipeline import Pipeline
 from .publish import export
 from .sources.catalog import fetch_exoplanet_archive, load_ivshina_winn_targets, load_planet_csv
-from .sources.mast import MastSource
+from .sources.mast import MastSource, is_transient
 from .sources.published import normalise_timings, read_timings_csv
 from .store import Store
 
@@ -56,14 +57,28 @@ def cmd_ingest_timings(store: Store, args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_process(store: Store, args: argparse.Namespace) -> int:
-    source = MastSource(known_max=store.max_processed_sector(MastSource.name))
-    pipe = Pipeline(store, source)
-    if args.cmd == "poll":
-        budget = args.time_budget_min * 60 if args.time_budget_min is not None else None
-        reports = pipe.poll(max_sectors=args.max_sectors, time_budget_s=budget)
-    else:
-        reports = [pipe.process_sector(args.sector)]
+def cmd_process(store: Store, args: argparse.Namespace, source: MastSource | None = None) -> int:
+    source = source or MastSource(known_max=store.max_processed_sector(MastSource.name))
+    cfg = Config()
+    pipe = Pipeline(store, source, cfg)
+    try:
+        if args.cmd == "poll":
+            budget = args.time_budget_min * 60 if args.time_budget_min is not None else None
+            reports = pipe.poll(max_sectors=args.max_sectors, time_budget_s=budget)
+        else:
+            reports = [pipe.process_sector(args.sector)]
+    except Exception as ex:
+        if not is_transient(ex):
+            raise
+        # The archive is not available. The sectors that are done stay done, and the
+        # next poll continues. Only a long outage fails the command.
+        outages = int(store.get_meta("archive_outages", "0")) + 1
+        store.set_meta("archive_outages", str(outages))
+        log.warning(
+            "the archive is not available (%s: %s). Outage %d in sequence.", type(ex).__name__, ex, outages
+        )
+        return 1 if outages >= cfg.max_archive_outages else 0
+    store.set_meta("archive_outages", "0")
     print(json.dumps([asdict(r) for r in reports], indent=1))
     if pipe.pending_sectors:
         print(f"{len(pipe.pending_sectors)} sectors are left for the next poll")

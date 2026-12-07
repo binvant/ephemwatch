@@ -88,3 +88,6 @@ class Config:
     # A later poll processes a failed planet and sector again, up to this number of
     # attempts. After that, the error stays in the review queue for a person.
     max_planet_attempts: int = 3
+    # A poll that cannot reach the archive does not fail the command until this number
+    # of polls in sequence cannot reach it. One outage of the archive is not a fault.
+    max_archive_outages: int = 4

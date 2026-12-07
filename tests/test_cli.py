@@ -1,6 +1,9 @@
+import argparse
 import json
 
-from ephemwatch.cli import build_parser, main
+import pytest
+
+from ephemwatch.cli import build_parser, cmd_process, main
 from ephemwatch.pipeline import Pipeline
 from ephemwatch.sources.base import NullSource
 from ephemwatch.store import Store
@@ -39,3 +42,31 @@ def test_catalog_timings_publish_review(tmp_path, capsys):
     catalog = json.loads((tmp_path / "pub" / "catalog.json").read_text())
     assert catalog["planets"][0]["planet"] == "A"
     assert main(["--db", db, "review"]) == 0
+
+
+class RemoteServiceError(Exception):
+    """The same class name as the astroquery error for "Request failed" from MAST."""
+
+
+class ArchiveDown(NullSource):
+    def __init__(self, error):
+        self.error = error
+
+    def available_sectors(self):
+        raise self.error
+
+
+POLL = argparse.Namespace(cmd="poll", max_sectors=None, time_budget_min=None)
+
+
+def test_short_archive_outages_do_not_fail_the_poll(store):
+    down = ArchiveDown(RemoteServiceError("Request failed."))
+    assert [cmd_process(store, POLL, down) for _ in range(4)] == [0, 0, 0, 1]
+    assert store.get_meta("archive_outages") == "4"
+    assert cmd_process(store, POLL, NullSource()) == 0  # the archive is back
+    assert store.get_meta("archive_outages") == "0"
+
+
+def test_other_errors_still_fail_the_poll(store):
+    with pytest.raises(ValueError, match="bad"):
+        cmd_process(store, POLL, ArchiveDown(ValueError("bad")))

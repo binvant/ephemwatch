@@ -89,6 +89,10 @@ CREATE TABLE IF NOT EXISTS review_queue (
     created_at TEXT NOT NULL,
     resolved INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -348,6 +352,14 @@ class Store:
             (sector, source, PIPELINE_VERSION),
         ).fetchone()
         return r is not None
+
+    def get_meta(self, key: str, default: str = "") -> str:
+        r = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return str(r["value"]) if r is not None else default
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", (key, value))
 
     def max_processed_sector(self, source: str) -> int | None:
         r = self.db.execute(

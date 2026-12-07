@@ -36,6 +36,7 @@ _TRANSIENT_NAMES = {
     "ReadTimeout",
     "ConnectTimeout",
     "ChunkedEncodingError",
+    "RemoteServiceError",  # astroquery: "Request failed" from the MAST portal
 }
 
 log = logging.getLogger(__name__)
