@@ -1,6 +1,11 @@
 # Measures the transit times of TTV candidates again with validation/run_independent_timing.py,
 # a method that does not use the ephemwatch timing code, and compares the two results.
 # The state with the ephemwatch timings comes from the data branch.
+#
+# Each run adds its JSON file to the results branch. There is one folder for each UTC date:
+#   independent-timing/YYYY-MM-DD/HHMMSSZ_run-<run id>.json
+# The date and time are the start of the measurement. The run does not replace or delete
+# earlier files. The run page also keeps the file for 90 days.
 name: independent-timing
 
 on:
@@ -52,7 +57,9 @@ jobs:
           IFS=',' read -ra names <<< "$PLANETS"
           for n in "${names[@]}"; do args+=(--planet "$(echo "$n" | xargs)"); done
           python -I validation/run_independent_timing.py --db data/state/ephemwatch.db \
-            --search-h "$SEARCH_HOURS" --out independent_timing.json "${args[@]}"
+            --search-h "$SEARCH_HOURS" --out independent_timing.json \
+            --commit "$GITHUB_SHA" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "${args[@]}"
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v4
@@ -60,3 +67,42 @@ jobs:
           name: independent-timing
           path: independent_timing.json
           if-no-files-found: ignore
+
+  # A different job writes to the repository, so the job that installs packages and reads
+  # data from MAST has only read access.
+  save:
+    needs: timing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          name: independent-timing
+          path: out
+      - name: Save to the results branch
+        env:
+          REMOTE_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+        run: |
+          file=out/independent_timing.json
+          started=$(jq -r .meta.started_utc "$file")
+          if [[ ! $started =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+            echo "The start time in the file is not correct: $started" >&2
+            exit 1
+          fi
+          day=${started%%T*}
+          hms=${started#*T}
+          dest="independent-timing/${day}/${hms//:/}_run-${GITHUB_RUN_ID}.json"
+          planets=$(jq -r '.meta.planets | join(", ")' "$file")
+          .github/scripts/append-to-branch.sh results "$file" "$dest" \
+            "Independent timing ${started}: ${planets}"
+          echo "Results: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/results/$dest" >> "$GITHUB_STEP_SUMMARY"

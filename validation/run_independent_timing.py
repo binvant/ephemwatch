@@ -15,6 +15,10 @@ The method:
 * No stacked fit for each sector, and no seed from ephemwatch. The predictions come from the
   catalog ephemeris only.
 
+The output JSON has three parts. "meta" records the run: start and end times (UTC), planets,
+search width, and the code version. "results" has each transit time, and "summaries" has
+the comparison with ephemwatch for each sector.
+
 Usage:  python validation/run_independent_timing.py --db state.db --planet "TOI-682.01" [--planet ...]
         python -I validation/run_independent_timing.py --db state.db --planet WASP-012 --tt /path/to/tt
 """
@@ -25,6 +29,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import datetime, timezone
 
 import numpy as np
 from scipy.optimize import minimize
@@ -218,6 +223,10 @@ def summarize(res: dict) -> dict:
     }
 
 
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True, help="ephemwatch state database")
@@ -225,7 +234,10 @@ def main() -> int:
     ap.add_argument("--tt", help="read the WASP-012 FITS files of transit-timing/tt (offline test)")
     ap.add_argument("--search-h", type=float, default=2.0, help="half width of the mid-time search, hours")
     ap.add_argument("--out", default="independent_timing.json")
+    ap.add_argument("--commit", help="the git commit of the code, for the record")
+    ap.add_argument("--run-url", help="the URL of the CI run, for the record")
     a = ap.parse_args()
+    started = _utc_now()
     if a.tt:
 
         def get_lc(planet, sector):
@@ -241,8 +253,16 @@ def main() -> int:
             res = run_planet(store, name, get_lc, a.search_h)
             results.append(res)
             summaries.append(summarize(res))
+    meta = {
+        "started_utc": started,
+        "finished_utc": _utc_now(),
+        "planets": a.planet,
+        "search_h": a.search_h,
+        "commit": a.commit,
+        "run_url": a.run_url,
+    }
     with open(a.out, "w") as fh:
-        json.dump({"results": results, "summaries": summaries}, fh, indent=1)
+        json.dump({"meta": meta, "results": results, "summaries": summaries}, fh, indent=1)
     print("=== INDEPENDENT TIMING ===")
     print(json.dumps(summaries, indent=1))
     print("=== END ===")

@@ -192,6 +192,26 @@ I corrected the check. It now uses only periods with two or more cycles in the d
 changes, it examines the residuals of the quadratic model. The review rates in the simulation did not
 change, and WASP-12 b now has only the period-change flag.
 
+## Independent timing check
+
+A timing flag can come from the light curves or from my timing code. For a TTV candidate, I
+measure the transit times again with a second method that does not use the ephemwatch timing
+code: [`validation/run_independent_timing.py`](validation/run_independent_timing.py). It fits a
+trapezoid model to each transit, and its predictions come only from the catalog ephemeris. Then
+it compares the two sets of times for each sector.
+
+To run it, start the `independent-timing` workflow from the Actions tab and type the planet names.
+Each run adds one JSON file to the [`results`](https://github.com/binvant/ephemwatch/tree/results)
+branch, in one folder for each UTC date:
+
+```
+independent-timing/2026-12-16/023512Z_run-49695849192.json
+```
+
+The workflow does not replace or delete files on that branch, so the branch keeps all results.
+The [README of the branch](https://github.com/binvant/ephemwatch/blob/results/README.md) describes
+the contents of the files.
+
 ## Simulation tests
 
 The simulation has 400 planets with known true transit times. It adds realistic noise, gaps, flares,
@@ -259,9 +279,10 @@ ephemwatch/
     ├── synthetic.py   simulated sectors with known true values
     ├── catalog.py     planet catalogs (NASA Exoplanet Archive, CSV)
     └── published.py   published transit times
-tests/                 88 unit and integration tests
+tests/                 106 unit and integration tests
 validation/            simulation tests, real-data tests and the report
 docs/                  README figures and the script that makes them
+.github/               CI, the service, the archive checks, and the script that saves results
 ```
 
 ## Development
