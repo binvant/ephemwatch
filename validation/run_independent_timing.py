@@ -1,7 +1,7 @@
 """Measure transit times again with a method that does not use the ephemwatch timing code.
 
-Use it to examine a TTV candidate: if the timing pattern is real, it is in the light
-curves, and a different method finds the same pattern.
+Use it to examine a TTV candidate. If the timing pattern is real, it is in the light
+curves. Then a different method finds the same pattern.
 
 The method:
 
@@ -12,7 +12,7 @@ The method:
   and slope) and the depth. The minimum of chi^2 is refined with a parabola.
 * The error comes from the Delta-chi^2 = 1 interval, multiplied by the square root of
   the reduced chi^2 when it is more than 1.
-* No sector stacking and no seed from ephemwatch. The predictions come from the
+* No stacked fit for each sector, and no seed from ephemwatch. The predictions come from the
   catalog ephemeris only.
 
 Usage:  python validation/run_independent_timing.py --db state.db --planet "TOI-682.01" [--planet ...]
