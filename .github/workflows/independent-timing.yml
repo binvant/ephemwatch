@@ -1,0 +1,62 @@
+# Measures the transit times of TTV candidates again with validation/run_independent_timing.py,
+# a method that does not use the ephemwatch timing code, and compares the two results.
+# The state with the ephemwatch timings comes from the data branch.
+name: independent-timing
+
+on:
+  workflow_dispatch:
+    inputs:
+      planets:
+        description: "Planet names, separated by commas (as in the catalog)"
+        required: true
+      search_hours:
+        description: "Half width of the mid-time search, in hours"
+        required: false
+        default: "4"
+
+permissions:
+  contents: read
+
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # actions/checkout does not support SHA-256 repositories yet, so check out manually.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e ".[mast,validation]"
+      - name: Get the state from the data branch
+        run: |
+          git fetch -q --depth 1 origin refs/heads/data
+          mkdir -p data && git archive FETCH_HEAD | tar -x -C data
+          gunzip -f data/state/ephemwatch.db.gz
+      - name: Measure the transit times again
+        env:
+          PLANETS: ${{ inputs.planets }}
+          SEARCH_HOURS: ${{ inputs.search_hours }}
+        run: |
+          args=()
+          IFS=',' read -ra names <<< "$PLANETS"
+          for n in "${names[@]}"; do args+=(--planet "$(echo "$n" | xargs)"); done
+          python -I validation/run_independent_timing.py --db data/state/ephemwatch.db \
+            --search-h "$SEARCH_HOURS" --out independent_timing.json "${args[@]}"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: independent-timing
+          path: independent_timing.json
+          if-no-files-found: ignore
